@@ -829,7 +829,7 @@ export default function Home() {
 
 
     function applyPalette(
-      palette
+      palette: any
     ) {
 
       root.style.setProperty(
