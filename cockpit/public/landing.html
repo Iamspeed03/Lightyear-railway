@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lightyear — See the market clearly</title>
+<meta name="description" content="A DeFi terminal that maps liquidity and momentum, so real opportunities stand out from the noise.">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website"><meta property="og:title" content="Lightyear — See the market clearly"><meta property="og:description" content="A DeFi terminal that maps liquidity and momentum, so real opportunities stand out from the noise.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23000%27/%3E%3Cpath d=%27M16 5v22M10 12v12M22 10v14%27 stroke=%27%23e6ebef%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;--bg:#000000;--surface:#13191e;--text:#e6ebef;--muted:#89959f;--ice:#8fb6c8;--gold:#e0b46a;--line:rgba(230,235,239,.12);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);background:#000000}
+*,*::before,*::after{box-sizing:inherit;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:400 16px/1.5 "Geist",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.top{position:absolute;z-index:5;left:0;right:0;top:env(safe-area-inset-top,0px);display:flex;justify-content:space-between;align-items:center;padding:22px clamp(20px,5vw,72px)}
+.brand{display:inline-flex;align-items:center;gap:10px;font-size:13px;font-weight:600;letter-spacing:.16em}
+.mark{position:relative;width:19px;height:19px}
+.mark i{position:absolute;width:4px;background:var(--text);border-radius:99px;transform:rotate(45deg)}
+.mark i:nth-child(1){height:11px;left:2px;top:6px}.mark i:nth-child(2){height:19px;left:7px;top:0}.mark i:nth-child(3){height:9px;left:12px;top:8px}
+.link{font-size:14px;color:var(--muted);padding:8px 14px;border:1px solid var(--line);border-radius:99px;transition:color .2s,border-color .2s;background:rgba(0,0,0,.5)}
+.link:hover{color:var(--text);border-color:var(--ice)}
+.track{height:529vh;height:529svh;position:relative}
+.stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 62%,transparent 30%,rgba(0,0,0,.85) 100%)}
+.copy{position:absolute;left:50%;top:clamp(92px,17vh,160px);transform:translateX(-50%);width:min(780px,calc(100% - 40px));text-align:center;opacity:0;pointer-events:none}
+.copy h1,.copy h2{font-weight:600;line-height:1;letter-spacing:-.045em}
+.copy h1{font-size:clamp(2.6rem,7vw,5.8rem)}
+.copy h2{font-size:clamp(2rem,5vw,3.8rem)}
+.copy p{margin:20px auto 0;max-width:46ch;color:var(--muted);font-size:clamp(1rem,1.5vw,1.15rem)}
+.cta{display:inline-flex;margin-top:28px;padding:13px 22px;border-radius:99px;background:var(--text);color:var(--bg);font-weight:500;transition:background .2s,transform .2s}
+.cta:hover{background:#fff;transform:translateY(-1px)}
+.hud{position:absolute;left:clamp(20px,5vw,72px);bottom:calc(26px + env(safe-area-inset-bottom,0px));font-size:13px;color:var(--muted)}
+.hud b{display:block;font:500 clamp(1.4rem,3vw,2rem) "Geist Mono",ui-monospace,monospace;color:var(--text);letter-spacing:-.02em;margin-top:2px}
+.hint{position:absolute;right:clamp(20px,5vw,72px);bottom:calc(30px + env(safe-area-inset-bottom,0px));font-size:13px;color:var(--muted)}
+@media(max-width:700px){.hint{max-width:45%;text-align:right}.copy{top:clamp(80px,15vh,150px)}}
+@media(pointer:coarse){.hint{font-size:0}.hint:after{content:"Scroll to focus";font-size:13px}}
+/* Arrival: the terminal shares the same sticky viewport. */
+.arrival{top:50%;transform:translate(-50%,-50%);width:min(1500px,calc(100% - clamp(32px,8vw,128px)));z-index:2;display:flex;flex-direction:column;align-items:center;gap:clamp(8px,2vh,20px)}
+.arrival h2{font-size:clamp(2rem,min(5vw,8vh),5rem)}
+.arrival p{color:var(--ice);font:400 11px/1.6 "Geist Mono",ui-monospace,monospace;letter-spacing:.16em;text-transform:uppercase;margin:0}
+.arrival-title{display:grid;gap:clamp(6px,1.5vh,14px)}
+.terminal-preview{width:min(100%,calc((100vh - 170px) * 2.47));width:min(100%,calc((100svh - 170px) * 2.47));opacity:0;visibility:hidden;display:grid;gap:clamp(5px,1vh,12px)}
+.terminal-frame{display:block;width:100%;border:1px solid rgba(143,182,200,.25);border-radius:12px;overflow:hidden;background:#0e1316;box-shadow:0 15px 65px #0005;cursor:zoom-in;transition:border-color .2s}
+.terminal-frame:hover{border-color:var(--ice)}
+.terminal-frame img{display:block;width:100%;height:auto}
+.terminal-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;font:400 11px/1.5 "Geist Mono",ui-monospace,monospace;color:var(--muted)}
+.terminal-foot a:hover{color:var(--text)}
+#terminal{position:absolute;bottom:0;left:0;width:1px;height:1px;pointer-events:none}
+@media(max-width:700px){.arrival{width:calc(100% - 32px)}.terminal-frame{border-radius:7px}.terminal-foot{font-size:10px}.arrival h2{font-size:clamp(2rem,8vw,3.5rem)}}
+@media(max-height:500px) and (min-width:701px){.arrival h2{font-size:clamp(1.5rem,7vh,2.6rem)}.arrival{gap:8px}.arrival-title{gap:4px}.terminal-preview{width:min(100%,calc((100svh - 115px) * 2.47));gap:5px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+.nav{display:flex;align-items:center;gap:22px}.nl{font-size:14px;color:var(--muted);transition:color .2s}.nl:hover{color:var(--text)}@media(max-width:700px){.nl{display:none}}
+.foot{position:relative;z-index:1;border-top:1px solid var(--line);padding:36px clamp(20px,5vw,72px) calc(36px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;gap:16px 32px;justify-content:space-between;font-size:13px;color:var(--muted);background:#000}.foot nav{display:flex;flex-wrap:wrap;gap:8px 20px}.foot a:hover{color:var(--text)}.foot p{flex-basis:100%;font-size:12px;color:#626e78;max-width:80ch}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#" aria-label="Lightyear home"><span class="mark"><i></i><i></i><i></i></span>LIGHTYEAR</a>
+  <nav class="nav" aria-label="Main"><a class="nl" href="/about">About</a><a class="nl" href="/how-it-works">How it works</a><a class="nl" href="/docs">Docs</a><a class="link" href="/terminal">Launch app</a></nav>
+</header>
+
+<main>
+<section class="track" id="track">
+  <div class="stage">
+    <canvas id="c" role="img" aria-label="Stars stream past as you scroll, clearing into a view of the Lightyear terminal."></canvas>
+    <div class="vig"></div>
+
+    <div class="copy" id="c0">
+      <h1>See the market clearly.</h1>
+      <p>A DeFi terminal that maps liquidity and momentum, so real opportunities stand out from the noise.</p>
+      <a class="cta" href="#terminal">View the terminal</a>
+    </div>
+    <div class="copy" id="c1">
+      <h2>The noise falls away.</h2>
+      <p>Thousands of tokens, filtered by liquidity and momentum.</p>
+    </div>
+    <div class="copy" id="c2">
+      <h2>Opportunities come into focus.</h2>
+      <p>Depth, momentum and routing, side by side on one screen.</p>
+    </div>
+
+    <div class="copy arrival" id="arrival" style="visibility:hidden">
+      <div class="arrival-title">
+        <h2>Welcome to Lightyear.</h2>
+        <p>Clarity reached</p>
+      </div>
+      <div class="terminal-preview" id="terminal-preview">
+  <a class="terminal-frame" href="/terminal-preview.webp" id="terminal-zoom" aria-label="Open full-size terminal screenshot">
+    <img src="/terminal-preview.webp" alt="Lightyear trading terminal: opportunity feed, Ethereum candlestick chart and order routing panel" width="1897" height="768" decoding="async">
+  </a>
+        <div class="terminal-foot"><span>Click image to explore at full size</span><span><a href="/terminal">Launch app →</a> &nbsp; <a href="#">Back to launch ↑</a></span></div>
+      </div>
+    </div>
+
+    <div class="hud">Clarity<b id="v">0%</b></div>
+    <div class="hint" id="hint">Scroll to focus · Move mouse to steer</div>
+  </div>
+  <span id="terminal" aria-hidden="true"></span>
+</section>
+  <dialog id="zoom-dialog" aria-label="Full-size terminal screenshot" style="margin:auto;max-width:96vw;max-height:94vh;width:96vw;background:#000000;border:1px solid #34434b;border-radius:10px;color:var(--text);padding:12px;overflow:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px"><span>Lightyear terminal</span><button id="zoom-close" type="button" style="font:inherit;background:#13191e;border:1px solid #52626a;color:inherit;border-radius:5px;padding:5px 12px;cursor:pointer">Close ×</button></div>
+    <img src="/terminal-preview.webp" alt="Full-size Lightyear terminal" width="1897" height="768" style="display:block;max-width:none;width:1897px;height:auto">
+  </dialog>
+
+
+</main>
+<footer class="foot"><a class="brand" href="/" aria-label="Lightyear home">LIGHTYEAR</a><nav aria-label="Footer"><a href="/about">About</a><a href="/how-it-works">How it works</a><a href="/security">Security</a><a href="/docs">Docs</a><a href="/changelog">Changelog</a><a href="/contact">Contact</a><a href="/legal/terms">Terms</a><a href="/legal/privacy">Privacy</a><a href="/legal/risk">Risk disclosure</a></nav><p>Crypto trading carries risk, including the loss of everything you put in. Lightyear provides information and tools, not financial advice.</p></footer>
+
+<script>
+(function(){
+  var cv=document.getElementById('c'),ctx=cv.getContext('2d'),track=document.getElementById('track'),
+      c0=document.getElementById('c0'),c1=document.getElementById('c1'),c2=document.getElementById('c2'),
+      arrival=document.getElementById('arrival'),preview=document.getElementById('terminal-preview'),vEl=document.getElementById('v'),hint=document.getElementById('hint');
+  var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var W,H,cx,cy,sc,target=0,p=0,last=0,S=[],mx=0,my=0,px=0,py=0;
+  var stage=track.querySelector(".stage");
+  var flight=null;
+  // CTA takes the same path as scrolling, without the intermediate copy.
+  function syncFlightScroll(progress){
+    var r=track.getBoundingClientRect();
+    window.scrollTo(0,window.scrollY+r.top+progress*(r.height-stage.offsetHeight));
+  }
+  function startFlight(ev){
+    if(ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;
+    ev.preventDefault();
+    if(flight)return;
+    if(reduce||p>=.99){p=target=1;syncFlightScroll(1);return;}
+    flight={start:null,from:p};
+    show(c1,0);show(c2,0);
+  }
+  function cancelFlight(){if(flight){flight=null;scroll();}}
+  document.querySelectorAll('a[href="#terminal"]').forEach(function(a){a.addEventListener('click',startFlight);});
+  addEventListener('wheel',cancelFlight,{passive:true});
+  addEventListener('touchstart',cancelFlight,{passive:true});
+  addEventListener('keydown',function(e){if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ','Escape'].includes(e.key))cancelFlight();});
+  var fine=matchMedia("(pointer: fine)");
+  var cl=function(v){return Math.max(0,Math.min(1,v))};
+  var tri=function(x,a,b,c,d){return x<a||x>d?0:x<b?(x-a)/(b-a):x<=c?1:(d-x)/(d-c)};
+  function reset(s,rand){s.x=Math.random()*2-1;s.y=Math.random()*2-1;s.z=rand?Math.random():1;s.g=Math.random()<.15}
+  function layout(){
+    var d=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;
+    cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+    cx=W/2;cy=H*.62;sc=Math.max(W,H)*.32;
+    var n=W<700?240:420;while(S.length<n){var s={};reset(s,true);S.push(s)}S.length=n;
+  }
+  function scroll(){var r=track.getBoundingClientRect();target=cl(-r.top/(r.height-stage.offsetHeight))}
+  function show(el,o){el.style.opacity=o;el.style.visibility=o<.02?'hidden':'visible';el.style.pointerEvents=o>.6?'auto':'none'}
+  function frame(ts){
+    var dt=Math.min(.05,(ts-last)/1000||0);last=ts;
+    var express=!!flight;
+    if(flight){
+      if(flight.start===null)flight.start=ts;
+      var elapsed=ts-flight.start;
+      // Deliberately allot time for the 1c hold, flash, and welcome reveal.
+      var q=elapsed<1700?.82*cl(elapsed/1700):elapsed<2500?.82+.095*cl((elapsed-1700)/800):.915+.085*cl((elapsed-2500)/700);
+      p=target=Math.max(flight.from,q);
+      syncFlightScroll(p);
+      if(elapsed>=3200){p=target=1;syncFlightScroll(1);flight=null;}
+    }else{
+      p=reduce?target:p+(target-p)*(1-Math.exp(-dt*5));
+      if(Math.abs(p-target)<.0001)p=target;
+    }
+    var follow=1-Math.exp(-dt*5.5);
+    px+=(mx-px)*follow;py+=(my-py)*follow;
+    var steering=reduce?0:1-cl((p-.84)/.13);
+    cx=W/2+px*W*.20*steering;cy=H*.62+py*H*.20*steering;
+    if(track.getBoundingClientRect().bottom<=0){requestAnimationFrame(frame);return;}
+    var velocity=Math.pow(cl(p/.82),2.2);
+    if(p>.90)velocity*=1-cl((p-.90)/.065);
+    var sp=.06+2.3*velocity;
+    var flash=reduce?0:tri(p,.835,.865,.878,.915);
+    ctx.clearRect(0,0,W,H);
+    var hot=cl(sp/2);
+    S.forEach(function(s){
+      if(!reduce){s.z-=sp*dt*.5;if(s.z<=.02)reset(s,false)}
+      var z2=Math.min(1.4,s.z+sp*.045),
+          x1=cx+s.x/s.z*sc,y1=cy+s.y/s.z*sc,x2=cx+s.x/z2*sc,y2=cy+s.y/z2*sc;
+      if(x1<-50||x1>W+50||y1<-50||y1>H+50){if(!reduce)reset(s,false);return}
+      var a=cl((1-s.z)*1.1),col=s.g?'224,180,106':(hot>.55?'200,222,235':'143,182,200');
+      ctx.strokeStyle='rgba('+col+','+a+')';ctx.lineWidth=.6+(1-s.z)*1.8;
+      ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x1,y1);ctx.stroke();
+    });
+    if(flash>0){
+      var g=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(W,H)*(.12+flash*.85));
+      g.addColorStop(0,'rgba(255,255,250,'+flash+')');
+      g.addColorStop(.22,'rgba(255,240,205,'+flash*.85+')');
+      g.addColorStop(1,'rgba(255,240,205,0)');
+      ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+      ctx.fillStyle='rgba(255,246,226,'+Math.pow(flash,3)*.60+')';ctx.fillRect(0,0,W,H);
+    }
+    show(c0,1-cl((p-.07)/.08));
+    show(c1,express?0:tri(p,.16,.24,.42,.5));
+    show(c2,express?0:tri(p,.5,.58,.74,.82));
+    show(arrival,cl((p-.915)/.045));
+    show(preview,cl((p-.945)/.045));
+    hint.style.opacity=1-cl(p/.05);
+    vEl.textContent=Math.round(cl(p/.915)*100)+'%';
+    vEl.parentElement.style.opacity=1-cl((p-.915)/.045);
+    requestAnimationFrame(frame);
+  }
+  stage.addEventListener('pointermove',function(ev){if(reduce||!fine.matches||ev.pointerType==='touch')return;var r=stage.getBoundingClientRect();mx=Math.max(-1,Math.min(1,(ev.clientX-r.left)/r.width*2-1));my=Math.max(-1,Math.min(1,(ev.clientY-r.top)/r.height*2-1));},{passive:true});
+  stage.addEventListener('pointerleave',function(){mx=0;my=0;});
+  addEventListener('resize',function(){layout();scroll()});
+  addEventListener('scroll',scroll,{passive:true});
+  layout();scroll();p=target;requestAnimationFrame(frame);
+})();
+</script>
+
+<script>
+(function(){var zoom=document.getElementById('zoom-dialog');document.getElementById('terminal-zoom').addEventListener('click',function(e){if(typeof zoom.showModal==='function'){e.preventDefault();zoom.showModal();}});document.getElementById('zoom-close').addEventListener('click',function(){zoom.close();});})();
+</script>
+</body>
+</html>

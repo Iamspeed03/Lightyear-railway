@@ -1,0 +1,65 @@
+{
+  "status": "success",
+  "symbols": [
+    {
+      "symbol": "DOGE",
+      "last": "0.09428",
+      "last_btc": "0.0000013578729844343",
+      "lowest": "0.09399",
+      "highest": "0.09462",
+      "date": "2026-03-03 00:41:42",
+      "daily_change_percentage": "-0.41195732544629",
+      "source_exchange": "binance"
+    },
+    {
+      "symbol": "PEPE",
+      "last": "0.00000357",
+      "last_btc": "0.000000000051417125100026",
+      "lowest": "0.00000354",
+      "highest": "0.00000358",
+      "date": "2026-03-03 00:41:42",
+      "daily_change_percentage": "0.2808988764045",
+      "source_exchange": "binance"
+    },
+    {
+      "symbol": "SHIB",
+      "last": "0.00000557",
+      "last_btc": "0.000000000080222237200881",
+      "lowest": "0.00000555",
+      "highest": "0.00000559",
+      "date": "2026-03-03 00:41:42",
+      "daily_change_percentage": "0",
+      "source_exchange": "binance"
+    },
+    {
+      "symbol": "WIF",
+      "last": "0.202",
+      "last_btc": "0.0000029093163221863",
+      "lowest": "0.2",
+      "highest": "0.202",
+      "date": "2026-03-03 00:41:42",
+      "daily_change_percentage": "0.49751243781095",
+      "source_exchange": "binance"
+    },
+    {
+      "symbol": "BONK",
+      "last": "0.00000607",
+      "last_btc": "0.000000000087423515226094",
+      "lowest": "0.00000603",
+      "highest": "0.00000607",
+      "date": "2026-03-03 00:41:42",
+      "daily_change_percentage": "-0.16447368421052",
+      "source_exchange": "binance"
+    },
+    {
+      "symbol": "FLOKI",
+      "last": "0.00002839",
+      "last_btc": "0.00000000040888856627163",
+      "lowest": "0.00002812",
+      "highest": "0.00002837",
+      "date": "2026-03-03 00:41:42",
+      "daily_change_percentage": "0.24717514124294",
+      "source_exchange": "binance"
+    }
+  ]
+}

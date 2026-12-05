@@ -1,0 +1,131 @@
+{
+  "status": true,
+  "resultset_size": 3290,
+  "result": [
+    {
+      "id": "1",
+      "symbol": "BTC",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-17"
+    },
+    {
+      "id": "2",
+      "symbol": "ETH",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-18"
+    },
+    {
+      "id": "3",
+      "symbol": "LTC",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-18"
+    },
+    {
+      "id": "4",
+      "symbol": "BNB",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-17"
+    },
+    {
+      "id": "5",
+      "symbol": "NEO",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-18"
+    },
+    {
+      "id": "6",
+      "symbol": "GAS",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-03-17",
+      "history_available_from": "2016-12-17"
+    },
+    {
+      "id": "7",
+      "symbol": "LRC",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-18"
+    },
+    {
+      "id": "8",
+      "symbol": "QTUM",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-18"
+    },
+    {
+      "id": "9",
+      "symbol": "ZRX",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-18"
+    },
+    {
+      "id": "10",
+      "symbol": "KNC",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-17"
+    },
+    {
+      "id": "11",
+      "symbol": "FUN",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-17"
+    },
+    {
+      "id": "12",
+      "symbol": "ZKC",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2025-09-15",
+      "history_available_from": "2025-09-15"
+    },
+    {
+      "id": "13",
+      "symbol": "IOTA",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2018-09-23"
+    },
+    {
+      "id": "14",
+      "symbol": "CHAINLINK",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2024-02-03",
+      "history_available_from": "2016-12-18"
+    },
+    {
+      "id": "15",
+      "symbol": "XVG",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+      "history_available_from": "2016-12-17"
+    },
+    {
+      "id": "16",
+      "symbol": "MTL",
+      "name": "",
+      "source": "binance",
+      "ohlc_available_from": "2023-01-25",
+ 

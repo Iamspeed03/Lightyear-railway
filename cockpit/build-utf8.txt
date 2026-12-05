@@ -1,0 +1,148 @@
+﻿
+> cockpit@0.1.0 build
+> next build
+
+Γû▓ Next.js 16.1.6 (Turbopack)
+- Environments: .env.local
+
+  Creating an optimized production build ...
+node.exe : Error: Cannot 
+apply unknown utility class 
+`glass-panel`
+At line:1 char:1
++ & "C:\Program 
+Files\nodejs/node.exe" 
+"C:\Program 
+Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~
+    + CategoryInfo           
+   : NotSpeci    fied: 
+(Error: Can    not a...s 
+`glass-    panel`:String) [] 
+   , RemoteException
+    + FullyQualifiedE    
+rrorId : NativeCo    
+mmandError
+ 
+    [2m[at 
+onInvalidCandidate (C:\Users\
+sidak\Desktop\Lightyear\Light
+year\cockpit\node_modules\tai
+lwindcss\dist\lib.js:21:1511)
+][0m
+    [2m[at Ee (C:\Users\sida
+k\Desktop\Lightyear\Lightyear
+\cockpit\node_modules\tailwin
+dcss\dist\lib.js:16:36740)][
+0m
+    [2m[at C:\Users\sidak\De
+sktop\Lightyear\Lightyear\coc
+kpit\node_modules\tailwindcss
+\dist\lib.js:21:355][0m
+    [2m[at Pr (C:\Users\sida
+k\Desktop\Lightyear\Lightyear
+\cockpit\node_modules\tailwin
+dcss\dist\lib.js:3:1733)][0m
+    [2m[at _ (C:\Users\sidak
+\Desktop\Lightyear\Lightyear\
+cockpit\node_modules\tailwind
+css\dist\lib.js:3:1377)][0m
+    [2m[at Te (C:\Users\sida
+k\Desktop\Lightyear\Lightyear
+\cockpit\node_modules\tailwin
+dcss\dist\lib.js:21:172)][0m
+    [2m[at pn (C:\Users\sida
+k\Desktop\Lightyear\Lightyear
+\cockpit\node_modules\tailwin
+dcss\dist\lib.js:38:294)][0m
+    [2m[at async dn (C:\User
+s\sidak\Desktop\Lightyear\Lig
+htyear\cockpit\node_modules\t
+ailwindcss\dist\lib.js:38:631
+)][0m
+    [2m[at async Xr (C:\User
+s\sidak\Desktop\Lightyear\Lig
+htyear\cockpit\node_modules\@
+tailwindcss\node\dist\index.j
+s:10:3417)][0m
+    [2m[at async N (C:\Users
+\sidak\Desktop\Lightyear\Ligh
+tyear\cockpit\node_modules\@t
+ailwindcss\postcss\dist\index
+.js:10:3979)][0m
+
+> Build error occurred
+Error: Turbopack build 
+failed with 1 errors:
+./app/globals.css
+Error evaluating Node.js code
+CssSyntaxError: tailwindcss: 
+C:\Users\sidak\Desktop\Lighty
+ear\Lightyear\cockpit\app\glo
+bals.css:1:1: Cannot apply 
+unknown utility class 
+`glass-panel`
+    at Input.error (node_modu
+les/postcss/lib/input.js:135:
+16) [C:\Users\sidak\Desktop\L
+ightyear\Lightyear\cockpit\.n
+ext\build\chunks\node_modules
+_fe693df6._.js:4651:22]
+    at Root.error (node_modul
+es/postcss/lib/node.js:146:32
+) [C:\Users\sidak\Desktop\Lig
+htyear\Lightyear\cockpit\.nex
+t\build\chunks\node_modules_f
+e693df6._.js:928:38]
+    [at Object.Once (C:\Users
+\sidak\Desktop\Lightyear\Ligh
+tyear\cockpit\node_modules\@t
+ailwindcss\postcss\dist\index
+.js:10:6913)]
+    at async 
+LazyResult.runAsync (node_mod
+ules/postcss/lib/lazy-result.
+js:293:11) [C:\Users\sidak\De
+sktop\Lightyear\Lightyear\coc
+kpit\.next\build\chunks\node_
+modules_fe693df6._.js:6206:21
+]
+    at async transform (turbo
+pack:///[turbopack-node]/tran
+sforms/postcss.ts:70:34) [C:\
+Users\sidak\Desktop\Lightyear
+\Lightyear\cockpit\.next\buil
+d\chunks\[root-of-the-server]
+__51225daf._.js:146:36]
+    at async run (turbopack:/
+//[turbopack-node]/ipc/evalua
+te.ts:92:23) [C:\Users\sidak\
+Desktop\Lightyear\Lightyear\c
+ockpit\.next\build\chunks\[ro
+ot-of-the-server]__974941ed._
+.js:443:31]
+
+Import trace:
+  Client Component Browser:
+    ./app/globals.css 
+[Client Component Browser]
+    ./app/layout.tsx [Server 
+Component]
+
+
+    at async transform (turbo
+pack:///[turbopack-node]/tran
+sforms/postcss.ts:70:34) [C:\
+Users\sidak\Desktop\Lightyear
+\Lightyear\cockpit\.next\buil
+d\chunks\[root-of-the-server]
+__51225daf._.js:146:36])
+    at async run (turbopack:/
+//[turbopack-node]/ipc/evalua
+te.ts:92:23) [C:\Users\sidak\
+Desktop\Lightyear\Lightyear\c
+ockpit\.next\build\chunks\[ro
+ot-of-the-server]__974941ed._
+.js:443:31])

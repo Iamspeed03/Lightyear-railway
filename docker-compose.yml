@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  # Database Service
+  db:
+    image: postgres:15-alpine
+    container_name: lightyear-db
+    environment:
+      POSTGRES_DB: lightyear
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Engine Backend Service (Go)
+  engine:
+    build:
+      context: ./lightyear-engine
+    container_name: lightyear-engine
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    restart: always
+
+  # Cockpit Frontend Service (Next.js)
+  cockpit:
+    build:
+      context: ./cockpit
+      args:
+        NEXT_PUBLIC_PRIVY_APP_ID: "cmntc1yed00g30djyah6c7hmq"
+        NEXT_PUBLIC_HELIUS_API_KEY: "f302b281-cc54-47f6-9800-ed097da8cd10"
+        NEXT_PUBLIC_ENGINE_URL: "http://localhost:8080"
+    container_name: lightyear-cockpit
+    depends_on:
+      - engine
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    restart: always
+
+volumes:
+  pgdata:
