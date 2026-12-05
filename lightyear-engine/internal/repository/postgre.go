@@ -11,6 +11,7 @@ import (
 
 var DB *pgxpool.Pool
 
+
 func InitDB() error {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
@@ -24,13 +25,45 @@ func InitDB() error {
 	}
 
 	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
 		return fmt.Errorf("database is not responding: %v", err)
 	}
 
 	fmt.Println("Successfully connected to the PostgreSQL database! 🐘")
+
+	// Read database migration file
+	schema, err := os.ReadFile("migrations/001_init.sql")
+	if err != nil {
+		pool.Close()
+		return fmt.Errorf("failed to read migration: %w", err)
+	}
+
+	// Start migration transaction
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		pool.Close()
+		return fmt.Errorf("failed to begin migration: %w", err)
+	}
+
+	// Execute migration
+	if _, err := tx.Exec(ctx, string(schema)); err != nil {
+		tx.Rollback(ctx)
+		pool.Close()
+		return fmt.Errorf("migration failed: %w", err)
+	}
+
+	// Commit migration
+	if err := tx.Commit(ctx); err != nil {
+		pool.Close()
+		return fmt.Errorf("migration commit failed: %w", err)
+	}
+
+	fmt.Println("Database schema initialized successfully!")
+
 	DB = pool
 	return nil
 }
+
 
 func CloseDB() {
 	if DB != nil {
