@@ -1,5 +1,5 @@
 -- Create the Users table
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     privy_id VARCHAR(255) UNIQUE NOT NULL,       -- Matches the user's Privy auth ID
     solana_wallet VARCHAR(255),                  -- Their connected or embedded wallet
@@ -9,7 +9,7 @@ CREATE TABLE users (
 );
 
 -- Create the Transactions table
-CREATE TABLE transactions (
+CREATE TABLE IF NOT EXISTS transactions (
     id SERIAL PRIMARY KEY,
     user_id INTEGER REFERENCES users(id),        -- Links the trade to a specific user
     tx_signature VARCHAR(255) UNIQUE NOT NULL,   -- The Solana transaction hash
