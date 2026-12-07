@@ -19,13 +19,18 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o engine ./cmd/api
 # --- Final Stage ---
 FROM alpine:latest
 
+RUN apk add --no-cache ca-certificates tzdata \
+    && adduser -D -H -u 10001 appuser
+
 WORKDIR /app
 
-# Copy the binary from the builder stage
+# Copy the binary and migrations from the builder stage
 COPY --from=builder /app/engine .
 COPY --from=builder /app/migrations ./migrations
 
-# Expose the API port
+USER appuser
+
+# Expose the default API port (Railway injects PORT dynamically)
 EXPOSE 8080
 
 # Run the engine

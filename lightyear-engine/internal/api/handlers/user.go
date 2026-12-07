@@ -2,18 +2,24 @@ package handlers
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
+	"strings"
 
 	"github.com/Iamspeed03/engine/internal/models"
 	"github.com/Iamspeed03/engine/internal/repository"
 )
 
 func HandleCreateUser(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var user models.User
 	if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
 		http.Error(w, "Invalid request payload", http.StatusBadRequest)
 		return
 	}
+
+	user.PrivyID = strings.TrimSpace(user.PrivyID)
+	user.SolanaWallet = strings.TrimSpace(user.SolanaWallet)
 
 	if user.PrivyID == "" {
 		http.Error(w, "Privy ID is required", http.StatusBadRequest)
@@ -25,7 +31,8 @@ func HandleCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := repository.CreateUser(r.Context(), &user); err != nil {
-		http.Error(w, "Failed to create/update user: "+err.Error(), http.StatusInternalServerError)
+		log.Printf("HandleCreateUser error: %v", err)
+		http.Error(w, "Failed to create/update user", http.StatusInternalServerError)
 		return
 	}
 
