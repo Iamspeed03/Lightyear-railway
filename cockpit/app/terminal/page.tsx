@@ -429,13 +429,13 @@ export default function TerminalPage() {
     setPayToken(TOKENS[0]);
   }, []);
 
-  const syncLivePrices = useCallback(async () => {
+  const syncLivePrices = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch(`/api/tokens?symbols=${encodeURIComponent("ETH+SOL+JUP+WBTC")}`, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
       });
-      if (!res.ok) return;
+      if (!res.ok) return false;
 
       const data = await res.json();
       const rows = Array.isArray(data?.data)
@@ -463,16 +463,18 @@ export default function TerminalPage() {
 
       if (Object.keys(next).length === 0) {
         console.warn('TOKEN PRICES: no usable rows returned', data);
-        return;
+        return false;
       }
 
       console.log('TOKEN PRICES', next);
       setLive(next);
       setLastPriceUpdate(Date.now());
+      return true;
     } catch {
       // keep the last successful values
+      return false;
     }
-  }, [market.symbol]);
+  }, []);
 
   const loadActivity = useCallback(async () => {
     if (!wallet?.address) return [] as ActivityTx[];
@@ -510,9 +512,23 @@ export default function TerminalPage() {
   }, [loadActivity]);
 
   useEffect(() => {
-    syncLivePrices();
-    const timer = window.setInterval(syncLivePrices, 2500);
-    return () => window.clearInterval(timer);
+    let cancelled = false;
+    let timer: number | undefined;
+    let failureCount = 0;
+
+    const schedule = async () => {
+      const ok = await syncLivePrices();
+      if (cancelled) return;
+      failureCount = ok ? 0 : Math.min(failureCount + 1, 4);
+      const delayMs = ok ? 2500 : Math.min(2500 * 2 ** failureCount, 30000);
+      timer = window.setTimeout(schedule, delayMs);
+    };
+
+    void schedule();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
   }, [syncLivePrices]);
 
   useEffect(() => {

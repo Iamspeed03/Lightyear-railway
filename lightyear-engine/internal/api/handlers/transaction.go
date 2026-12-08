@@ -198,7 +198,8 @@ func HandleGetTransactions(w http.ResponseWriter, r *http.Request) {
 	user, err := repository.GetUserByWallet(r.Context(), walletAddress)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			http.Error(w, "User not found", http.StatusNotFound)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode([]models.Transaction{})
 			return
 		}
 		log.Printf("HandleGetTransactions GetUserByWallet error: %v", err)

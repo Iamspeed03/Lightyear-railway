@@ -6,7 +6,6 @@ type CacheEntry = { data: any[]; timestamp: number };
 const tokenCache = new Map<string, CacheEntry>();
 const CACHE_DURATION_MS = 1000;
 
-const API_KEY = process.env.FREECRYPTO_API_KEY || '';
 const DEFAULT_SYMBOLS = 'BTC+ETH+SOL+DOGE+PEPE+BONK+JUP';
 
 const nameMap: Record<string, string> = {
@@ -88,7 +87,11 @@ async function fetchJupiterPrices(symbols: string[]): Promise<ApiCoin[]> {
 
     for (const url of urls) {
         try {
-            const res = await fetch(url, { headers, cache: 'no-store' });
+            const res = await fetch(url, {
+                headers,
+                cache: 'no-store',
+                signal: AbortSignal.timeout(8000),
+            });
             if (!res.ok) {
                 console.warn('Jupiter Price API failed:', res.status, url.split('?')[0]);
                 continue;
@@ -124,7 +127,12 @@ async function fetchSymbols(symbols: string[]): Promise<ApiCoin[]> {
     const requested = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
     if (!requested.length) return [];
 
-    const headers = { Authorization: `Bearer ${API_KEY}` };
+    const apiKey = process.env.FREECRYPTO_API_KEY || '';
+    if (!apiKey) {
+        return fetchJupiterPrices(requested);
+    }
+
+    const headers = { Authorization: `Bearer ${apiKey}` };
 
     // FreeCryptoAPI's /getData endpoint can legitimately return
     // { status: "success", symbols: [] } for symbols it cannot resolve.
@@ -133,103 +141,99 @@ async function fetchSymbols(symbols: string[]): Promise<ApiCoin[]> {
     try {
         const topRes = await fetch(
             'https://api.freecryptoapi.com/v1/getTop?top=200',
-            { headers, cache: 'no-store' }
+            { headers, cache: 'no-store', signal: AbortSignal.timeout(8000) }
         );
 
-        const topData = await topRes.json();
-        const topRows = extractRows(topData);
+        if (topRes.ok) {
+            const topData = await topRes.json();
+            const topRows = extractRows(topData);
 
-        if (topRows.length) {
-            const bySymbol = new Map(
-                topRows
-                    .filter((row) => row.symbol)
-                    .map((row) => [String(row.symbol).toUpperCase(), row])
-            );
-
-            const matched = requested
-                .map((symbol) => bySymbol.get(symbol))
-                .filter((row): row is ApiCoin => Boolean(row));
-
-            if (matched.length) {
-                const missing = requested.filter(
-                    (symbol) => !bySymbol.has(symbol)
+            if (topRows.length) {
+                const bySymbol = new Map(
+                    topRows
+                        .filter((row) => row.symbol)
+                        .map((row) => [String(row.symbol).toUpperCase(), row])
                 );
 
-                // Only query symbols that were not present in the top-200
-                // snapshot. This keeps normal polling to a single API call.
-                if (!missing.length) return matched;
+                const matched = requested
+                    .map((symbol) => bySymbol.get(symbol))
+                    .filter((row): row is ApiCoin => Boolean(row));
 
-                console.warn(
-                    'FreeCryptoAPI /getTop did not contain all requested symbols; fetching missing symbols:',
-                    missing
-                );
+                if (matched.length) {
+                    const missing = requested.filter(
+                        (symbol) => !bySymbol.has(symbol)
+                    );
 
-                const individualRows = await Promise.all(
-                    missing.map(async (symbol) => {
-                        try {
-                            const res = await fetch(
-                                `https://api.freecryptoapi.com/v1/getData?symbol=${encodeURIComponent(symbol)}`,
-                                { headers, cache: 'no-store' }
-                            );
-                            const data = await res.json();
-                            const rows = extractRows(data);
+                    // Only query symbols that were not present in the top-200
+                    // snapshot. This keeps normal polling to a single API call.
+                    if (!missing.length) return matched;
 
-                            console.log(`FreeCryptoAPI ${symbol}:`, {
-                                status: res.status,
-                                data,
-                            });
+                    console.warn(
+                        'FreeCryptoAPI /getTop did not contain all requested symbols; fetching missing symbols:',
+                        missing
+                    );
 
-                            return (
-                                rows.find(
-                                    (row) =>
-                                        String(row.symbol || '').toUpperCase() === symbol
-                                ) || rows[0] || null
-                            );
-                        } catch (error) {
-                            console.error(`FreeCryptoAPI failed for ${symbol}:`, error);
-                            return null;
-                        }
-                    })
-                );
+                    const individualRows = await Promise.all(
+                        missing.map(async (symbol) => {
+                            try {
+                                const res = await fetch(
+                                    `https://api.freecryptoapi.com/v1/getData?symbol=${encodeURIComponent(symbol)}`,
+                                    { headers, cache: 'no-store', signal: AbortSignal.timeout(8000) }
+                                );
+                                if (!res.ok) return null;
+                                const data = await res.json();
+                                const rows = extractRows(data);
 
-                const directRows = individualRows.filter(
-                    (row): row is ApiCoin => row !== null
-                );
-                const foundSymbols = new Set(
-                    [...matched, ...directRows].map((row) => String(row.symbol).toUpperCase())
-                );
-                const stillMissing = requested.filter((symbol) => !foundSymbols.has(symbol));
-                const jupiterRows = stillMissing.length
-                    ? await fetchJupiterPrices(stillMissing)
-                    : [];
+                                return (
+                                    rows.find(
+                                        (row) =>
+                                            String(row.symbol || '').toUpperCase() === symbol
+                                    ) || rows[0] || null
+                                );
+                            } catch (error) {
+                                console.error(`FreeCryptoAPI failed for ${symbol}:`, error);
+                                return null;
+                            }
+                        })
+                    );
 
-                return [...matched, ...directRows, ...jupiterRows];
+                    const directRows = individualRows.filter(
+                        (row): row is ApiCoin => row !== null
+                    );
+                    const foundSymbols = new Set(
+                        [...matched, ...directRows].map((row) => String(row.symbol).toUpperCase())
+                    );
+                    const stillMissing = requested.filter((symbol) => !foundSymbols.has(symbol));
+                    const jupiterRows = stillMissing.length
+                        ? await fetchJupiterPrices(stillMissing)
+                        : [];
+
+                    return [...matched, ...directRows, ...jupiterRows];
+                }
             }
-        }
 
-        console.warn('FreeCryptoAPI /getTop returned no usable rows:', {
-            status: topRes.status,
-            data: topData,
-        });
+            console.warn('FreeCryptoAPI /getTop returned no usable rows:', {
+                status: topRes.status,
+                data: topData,
+            });
+        } else {
+            console.warn('FreeCryptoAPI /getTop returned HTTP', topRes.status);
+        }
     } catch (error) {
         console.error('FreeCryptoAPI /getTop failed:', error);
     }
 
-    // Last-resort path: query every requested symbol individually.
+    // Last-resort path: query every requested symbol individually, then fill gaps via Jupiter Price v3.
     const individualRows = await Promise.all(
         requested.map(async (symbol) => {
             try {
                 const res = await fetch(
                     `https://api.freecryptoapi.com/v1/getData?symbol=${encodeURIComponent(symbol)}`,
-                    { headers, cache: 'no-store' }
+                    { headers, cache: 'no-store', signal: AbortSignal.timeout(8000) }
                 );
+                if (!res.ok) return null;
                 const data = await res.json();
                 const rows = extractRows(data);
-
-                console.log(`FreeCryptoAPI ${symbol}:`, {
-                    status: res.status,
-                    data,
-                });
 
                 return (
                     rows.find(
@@ -244,7 +248,12 @@ async function fetchSymbols(symbols: string[]): Promise<ApiCoin[]> {
     );
 
     const directRows = individualRows.filter((row): row is ApiCoin => row !== null);
-    if (directRows.length) return directRows;
+    if (directRows.length) {
+        const foundSymbols = new Set(directRows.map((row) => String(row.symbol).toUpperCase()));
+        const stillMissing = requested.filter((symbol) => !foundSymbols.has(symbol));
+        const jupiterRows = stillMissing.length ? await fetchJupiterPrices(stillMissing) : [];
+        return [...directRows, ...jupiterRows];
+    }
 
     console.warn('FreeCryptoAPI returned no usable live prices; falling back to Jupiter Price API.');
     return fetchJupiterPrices(requested);
@@ -270,17 +279,12 @@ export async function GET(request: Request) {
     }
 
     try {
-        if (!API_KEY) {
-            console.error('FREECRYPTO_API_KEY is not configured.');
-            return NextResponse.json({ error: 'FREECRYPTO_API_KEY is not configured' }, { status: 500 });
-        }
-
         const rows = await fetchSymbols(symbols);
 
         if (!rows.length) {
             return NextResponse.json(
-                { error: 'FreeCryptoAPI returned no supported token data', symbols },
-                { status: 502 }
+                { data: [], fallback: true, warning: 'No live token price rows available', symbols },
+                { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } }
             );
         }
 
@@ -307,8 +311,11 @@ export async function GET(request: Request) {
         }).filter((token) => token.symbol && token.current_price > 0);
 
         if (!tokens.length) {
-            console.error('FreeCryptoAPI returned rows but no usable prices:', rows);
-            return NextResponse.json({ error: 'FreeCryptoAPI returned no usable prices' }, { status: 502 });
+            console.error('Token price feeds returned rows but no usable prices:', rows);
+            return NextResponse.json(
+                { data: [], fallback: true, warning: 'No usable token prices available' },
+                { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+            );
         }
 
         tokenCache.set(cacheKey, { data: tokens, timestamp: Date.now() });
@@ -319,6 +326,9 @@ export async function GET(request: Request) {
         );
     } catch (error) {
         console.error('Error fetching tokens:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        return NextResponse.json(
+            { data: [], fallback: true, warning: 'Token price feed temporarily unavailable' },
+            { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+        );
     }
 }
