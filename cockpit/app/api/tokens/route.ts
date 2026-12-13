@@ -14,6 +14,8 @@ const nameMap: Record<string, string> = {
     SHIB: 'Shiba Inu', FLOKI: 'Floki', ADA: 'Cardano', XRP: 'XRP',
     AVAX: 'Avalanche', MATIC: 'Polygon', LINK: 'Chainlink', DOT: 'Polkadot',
     NEAR: 'NEAR', ARB: 'Arbitrum', OP: 'Optimism', SUI: 'Sui', WBTC: 'Wrapped Bitcoin',
+    USDC: 'USD Coin', USDT: 'Tether USD', JTO: 'Jito', PYTH: 'Pyth Network',
+    RAY: 'Raydium', RENDER: 'Render',
 };
 
 const imgMap: Record<string, string> = {
@@ -34,9 +36,16 @@ const imgMap: Record<string, string> = {
 const mintMap: Record<string, string> = {
     USDC: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
     SOL: 'So11111111111111111111111111111111111111112',
+    USDT: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
     JUP: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
     ETH: '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs',
     WBTC: '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh',
+    BONK: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+    WIF: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+    JTO: 'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL',
+    PYTH: 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3',
+    RAY: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R',
+    RENDER: 'rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof',
 };
 
 

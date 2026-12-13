@@ -1,23 +1,27 @@
 import Link from "next/link";
 import { SITE } from "../../site.config";
 
-export function Brand() {
-  return (
-    <Link className="ly-brand" href="/" aria-label="Lightyear home">
-      <span className="ly-mark" aria-hidden="true"><i /><i /><i /></span>LIGHTYEAR
-    </Link>
-  );
-}
-
-const NAV: [string, string][] = [["About", "/about"], ["How it works", "/how-it-works"], ["Security", "/security"], ["Docs", "/docs"]];
-
 export function Nav() {
   return (
     <header className="ly-nav">
-      <Brand />
+      <Link className="ly-brand" href="/" aria-label="Lightyear home">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/logo-ink.svg" alt="" width={30} height={30} />
+        Lightyear
+      </Link>
       <nav className="links" aria-label="Main">
-        {NAV.map(([l, h]) => <Link key={h} href={h} className="hide-m">{l}</Link>)}
-        <Link href="/terminal" className="pill">Launch app</Link>
+        <a href="/#anatomy" className="hide-m">
+          How it works
+        </a>
+        <a href="/#promises" className="hide-m">
+          Security
+        </a>
+        <a href="/#start" className="hide-m">
+          Get started
+        </a>
+        <Link href="/terminal" className="go-solid">
+          Start trading
+        </Link>
       </nav>
     </header>
   );
@@ -28,29 +32,104 @@ export function Footer() {
   return (
     <footer className="ly-foot">
       <div className="wrap fgrid">
-        <div><Brand /><p className="muted">See the market clearly.</p></div>
-        <div><h4>Product</h4><Link href="/terminal">Launch app</Link><Link href="/how-it-works">How it works</Link><Link href="/changelog">Changelog</Link></div>
-        <div><h4>Company</h4><Link href="/about">About</Link><Link href="/contact">Contact</Link>
-          {L.github && <a href={L.github}>GitHub</a>}{L.x && <a href={L.x}>X</a>}{L.discord && <a href={L.discord}>Discord</a>}</div>
-        <div><h4>Legal</h4><Link href="/legal/terms">Terms</Link><Link href="/legal/privacy">Privacy</Link><Link href="/legal/risk">Risk disclosure</Link></div>
+        <div>
+          <Link className="ly-brand" href="/" aria-label="Lightyear home">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo.svg" alt="" width={30} height={30} />
+            Lightyear
+          </Link>
+          <p className="muted">Trade what you can verify.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <Link href="/terminal">Start trading</Link>
+          <Link href="/terminal/history">Receipts</Link>
+          <a href="/#anatomy">How it works</a>
+          <a href="/#promises">Security</a>
+        </div>
+        <div>
+          <h4>Company</h4>
+          <Link href="/contact">Contact</Link>
+          {L.github && <a href={L.github}>GitHub</a>}
+        </div>
+        <div>
+          <h4>Legal</h4>
+          <Link href="/terms">Terms</Link>
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/risk">Risk disclosure</Link>
+        </div>
       </div>
-      <p className="wrap fine">Crypto trading carries risk, including the loss of everything you put in. Lightyear provides information and tools, not financial advice.</p>
+      <p className="wrap fine">
+        Crypto trading carries risk, including the loss of everything you put in. Lightyear provides
+        tools and information, not financial advice. A 1% TDS estimate is shown for your records;
+        Lightyear does not deduct it.
+      </p>
     </footer>
   );
 }
 
-export function Hero({ title, lead, children }: { title: string; lead: string; children?: React.ReactNode }) {
-  return <section className="wrap hero"><h1>{title}</h1><p className="lead">{lead}</p>{children}</section>;
+export function Hero({
+  title,
+  lead,
+  children,
+}: {
+  title: string;
+  lead: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <section className="wrap hero">
+      <h1>{title}</h1>
+      <p className="lead">{lead}</p>
+      {children}
+    </section>
+  );
 }
 
-export function Section({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
-  return <section className="sec"><div className="wrap"><h2>{title}</h2>{lead && <p className="lead">{lead}</p>}{children}</div></section>;
+export function Section({
+  title,
+  lead,
+  children,
+}: {
+  title: string;
+  lead?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="sec">
+      <div className="wrap">
+        <h2>{title}</h2>
+        {lead && <p className="lead">{lead}</p>}
+        {children}
+      </div>
+    </section>
+  );
 }
 
 export function Cards({ items }: { items: [string, string][] }) {
-  return <div className="grid">{items.map(([t, d]) => <div className="card" key={t}><h3>{t}</h3><p>{d}</p></div>)}</div>;
+  return (
+    <div className="grid">
+      {items.map(([t, d]) => (
+        <div className="card" key={t}>
+          <h3>{t}</h3>
+          <p>{d}</p>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function CtaBand() {
-  return <Section title="See it for yourself."><Link className="btn" href="/terminal">Launch app</Link></Section>;
+  return (
+    <Section title="See it for yourself.">
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
+        <Link className="btn" href="/terminal">
+          Start trading
+        </Link>
+        <Link className="link-inline" href="/" style={{ marginTop: 12 }}>
+          ← Back to overview
+        </Link>
+      </div>
+    </Section>
+  );
 }

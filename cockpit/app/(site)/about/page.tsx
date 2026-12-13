@@ -25,7 +25,7 @@ export default function About() {
         </Section>
       )}
       {SITE.links.github && (
-        <Section title="Built in the open"><p className="lead">The code lives on <a href={SITE.links.github} style={{ color: "var(--ice)" }}>GitHub</a>.</p></Section>
+        <Section title="Built in the open"><p className="lead">The code lives on <a href={SITE.links.github} className="link-inline">GitHub</a>.</p></Section>
       )}
       <CtaBand />
     </>

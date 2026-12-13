@@ -24,7 +24,7 @@ export default function Security() {
       </Section>
       <Section title="Know the risks" lead="Non-custodial doesn’t mean risk-free.">
         <div className="card"><ul><li>Smart contracts can have bugs, and transactions can’t be undone.</li><li>Prices can move between a quote and execution.</li><li>Only use official links, and never share your seed phrase.</li></ul></div>
-        <p className="note"><Link href="/legal/risk" style={{ color: "var(--ice)" }}>Read the full risk disclosure</Link></p>
+        <p className="note"><Link href="/risk" className="link-inline">Read the full risk disclosure</Link></p>
       </Section>
       <CtaBand />
     </>
