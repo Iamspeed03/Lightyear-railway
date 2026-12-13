@@ -36,9 +36,9 @@ impl RepoError {
 /// Initializes `sqlx::PgPool` and executes embedded `001_init.sql` inside a transaction.
 pub async fn init_pool(database_url: &str) -> Result<PgPool, String> {
     let pool = PgPoolOptions::new()
-        .max_connections(15)
+        .max_connections(20)
         .min_connections(2)
-        .acquire_timeout(Duration::from_secs(10))
+        .acquire_timeout(Duration::from_secs(5))
         .idle_timeout(Duration::from_secs(300))
         .max_lifetime(Duration::from_secs(1800))
         .connect(database_url)
@@ -231,12 +231,15 @@ fn row_to_transaction(row: &PgRow) -> Result<Transaction, sqlx::Error> {
         input_token: row.try_get("input_token")?,
         output_token: row.try_get("output_token")?,
         amount: row.try_get("amount")?,
+        out_amount: row.try_get("out_amount")?,
+        route_summary: row.try_get("route_summary")?,
         tds_deducted: row.try_get("tds_deducted")?,
         status: row.try_get("status")?,
         created_at: row.try_get("created_at")?,
     })
 }
 
+/// Inserts or idempotently updates a swap receipt by `tx_signature`.
 pub async fn create_transaction(
     pool: &PgPool,
     user_id: i32,
@@ -244,14 +247,24 @@ pub async fn create_transaction(
     input_token: &str,
     output_token: &str,
     amount: &str,
+    out_amount: Option<&str>,
+    route_summary: Option<&str>,
     tds_deducted: &str,
 ) -> Result<Transaction, RepoError> {
     let row = with_db_timeout(
         sqlx::query(
             r#"
             INSERT INTO transactions
-                (user_id, tx_signature, input_token, output_token, amount, tds_deducted, status)
-            VALUES ($1, $2, $3, $4, $5::numeric, $6::numeric, 'PENDING')
+                (user_id, tx_signature, input_token, output_token, amount, out_amount, route_summary, tds_deducted, status)
+            VALUES ($1, $2, $3, $4, $5::numeric, $6::numeric, $7, $8::numeric, 'PENDING')
+            ON CONFLICT (tx_signature)
+            DO UPDATE SET
+                out_amount = COALESCE(EXCLUDED.out_amount, transactions.out_amount),
+                route_summary = COALESCE(EXCLUDED.route_summary, transactions.route_summary),
+                status = CASE
+                    WHEN transactions.status = 'SUCCESS' THEN 'SUCCESS'
+                    ELSE transactions.status
+                END
             RETURNING
                 id,
                 COALESCE(user_id, 0) AS user_id,
@@ -259,6 +272,8 @@ pub async fn create_transaction(
                 input_token,
                 output_token,
                 amount::text AS amount,
+                out_amount::text AS out_amount,
+                route_summary,
                 tds_deducted::text AS tds_deducted,
                 COALESCE(status, 'PENDING') AS status,
                 created_at
@@ -269,6 +284,8 @@ pub async fn create_transaction(
         .bind(input_token)
         .bind(output_token)
         .bind(amount)
+        .bind(out_amount)
+        .bind(route_summary)
         .bind(tds_deducted)
         .fetch_one(pool),
     )
@@ -306,6 +323,8 @@ pub async fn get_transactions_by_user_id(
                 input_token,
                 output_token,
                 amount::text AS amount,
+                out_amount::text AS out_amount,
+                route_summary,
                 tds_deducted::text AS tds_deducted,
                 COALESCE(status, 'PENDING') AS status,
                 created_at
@@ -324,4 +343,39 @@ pub async fn get_transactions_by_user_id(
         .map(row_to_transaction)
         .collect::<Result<Vec<_>, _>>()
         .map_err(RepoError::from_sqlx)
+}
+
+pub async fn get_transaction_by_id_for_wallet(
+    pool: &PgPool,
+    tx_id: i32,
+    wallet_address: &str,
+) -> Result<Transaction, RepoError> {
+    let row = with_db_timeout(
+        sqlx::query(
+            r#"
+            SELECT
+                t.id,
+                COALESCE(t.user_id, 0) AS user_id,
+                t.tx_signature,
+                t.input_token,
+                t.output_token,
+                t.amount::text AS amount,
+                t.out_amount::text AS out_amount,
+                t.route_summary,
+                t.tds_deducted::text AS tds_deducted,
+                COALESCE(t.status, 'PENDING') AS status,
+                t.created_at
+            FROM transactions t
+            INNER JOIN users u ON u.id = t.user_id
+            WHERE t.id = $1 AND u.solana_wallet = $2
+            LIMIT 1
+            "#,
+        )
+        .bind(tx_id)
+        .bind(wallet_address)
+        .fetch_one(pool),
+    )
+    .await?;
+
+    row_to_transaction(&row).map_err(RepoError::from_sqlx)
 }

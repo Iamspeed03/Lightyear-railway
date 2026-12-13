@@ -1,7 +1,7 @@
 import "./globals.css";
-import Providers from "../components/Providers";
 import type { Metadata } from "next";
 import { Archivo, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { ENGINE_URL } from "../lib/engine";
 
 const archivo = Archivo({
   subsets: ["latin"],
@@ -38,9 +38,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
       className={`${archivo.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}
     >
-      <body>
-        <Providers>{children}</Providers>
-      </body>
+      <head>
+        <link rel="preconnect" href={ENGINE_URL} crossOrigin="anonymous" />
+      </head>
+      <body>{children}</body>
     </html>
   );
 }

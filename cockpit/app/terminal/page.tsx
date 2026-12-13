@@ -28,13 +28,21 @@ import {
   type ISeriesApi,
 } from "lightweight-charts";
 import { useWalletBridge } from "../../components/Providers";
-
-type Token = {
-  symbol: string;
-  name: string;
-  mint: string;
-  decimals: number;
-};
+import { ENGINE_URL } from "../../lib/engine";
+import {
+  SOL_MINT,
+  TOKENS,
+  USDC_MINT,
+  base64ToUint8Array,
+  fromAtomicDisplay,
+  fromAtomicPlain,
+  halfAtomicUnits,
+  maxSpendableAmount,
+  normalizeSignatureToBase58,
+  toAtomicUnits,
+  verifySolanaSwapTx,
+  type Token,
+} from "../../lib/tokens";
 
 type Market = {
   pair: string;
@@ -50,14 +58,32 @@ type Market = {
   marketDecimals: number;
 };
 
-type QuoteResponse = {
-  route_data: any;
-  compliance: {
-    gross_output: string;
-    tds_deducted: string;
-    net_output: string;
-    tax_rate: string;
+type RoutePlanLeg = {
+  swapInfo?: {
+    ammKey?: string;
+    label?: string;
   };
+  percent?: number;
+};
+
+type QuoteResponse = {
+  inputMint: string;
+  inAmount: string;
+  outputMint: string;
+  outAmount: string;
+  otherAmountThreshold: string;
+  slippageBps: number;
+  priceImpactPct: string;
+  routePlan: RoutePlanLeg[];
+  contextSlot?: number;
+  timeTaken?: number;
+  tdsEstimate: {
+    grossOutput: string;
+    tdsDeducted: string;
+    netOutput: string;
+    taxRate: string;
+  };
+  quoteResponse: Record<string, unknown>;
 };
 
 type ActivityTx = {
@@ -66,6 +92,8 @@ type ActivityTx = {
   input_token: string;
   output_token: string;
   amount: string;
+  out_amount?: string | null;
+  route_summary?: string | null;
   tds_deducted: string;
   status: string;
   created_at: string;
@@ -79,33 +107,9 @@ type LiveToken = {
   low_24h: number;
 };
 
-const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-const SOL_MINT = "So11111111111111111111111111111111111111112";
-const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
-const JUP_MINT = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
-const ETH_MINT = "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs";
-const WBTC_MINT = "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh";
-const BONK_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-const WIF_MINT = "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm";
-const JTO_MINT = "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL";
-const PYTH_MINT = "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3";
-const RAY_MINT = "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R";
-const RENDER_MINT = "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof";
-
-const TOKENS: Token[] = [
-  { symbol: "USDC", name: "USD Coin", mint: USDC_MINT, decimals: 6 },
-  { symbol: "SOL", name: "Solana", mint: SOL_MINT, decimals: 9 },
-  { symbol: "USDT", name: "Tether USD", mint: USDT_MINT, decimals: 6 },
-  { symbol: "JUP", name: "Jupiter", mint: JUP_MINT, decimals: 6 },
-  { symbol: "ETH", name: "Wrapped Ether", mint: ETH_MINT, decimals: 8 },
-  { symbol: "WBTC", name: "Wrapped Bitcoin", mint: WBTC_MINT, decimals: 8 },
-  { symbol: "BONK", name: "Bonk", mint: BONK_MINT, decimals: 5 },
-  { symbol: "WIF", name: "dogwifhat", mint: WIF_MINT, decimals: 6 },
-  { symbol: "JTO", name: "Jito", mint: JTO_MINT, decimals: 9 },
-  { symbol: "PYTH", name: "Pyth Network", mint: PYTH_MINT, decimals: 6 },
-  { symbol: "RAY", name: "Raydium", mint: RAY_MINT, decimals: 6 },
-  { symbol: "RENDER", name: "Render", mint: RENDER_MINT, decimals: 8 },
-];
+const ETH_MINT = TOKENS.find((t) => t.symbol === "ETH")?.mint || "";
+const JUP_MINT = TOKENS.find((t) => t.symbol === "JUP")?.mint || "";
+const WBTC_MINT = TOKENS.find((t) => t.symbol === "WBTC")?.mint || "";
 
 const MARKETS: Market[] = [
   {
@@ -164,10 +168,6 @@ const MARKETS: Market[] = [
 
 const TIMEFRAMES = ["1H", "4H", "1D", "1W"] as const;
 const SLIPPAGE_PRESETS = ["0.10", "0.50", "1.00"] as const;
-const ENGINE_URL =
-  process.env.NEXT_PUBLIC_ENGINE_API_URL ||
-  process.env.NEXT_PUBLIC_ENGINE_URL ||
-  "http://localhost:8080";
 
 const LIVE_SYMBOLS_QUERY = "ETH+SOL+JUP+WBTC+USDT+BONK+WIF+JTO+PYTH+RAY+RENDER";
 
@@ -203,41 +203,7 @@ function formatPrice(value: number, symbol: string) {
 }
 
 function formatUnits(raw: string, decimals: number, max = 6) {
-  try {
-    const value = BigInt(raw || "0");
-    const base = 10n ** BigInt(decimals);
-    const whole = value / base;
-    const fraction = value % base;
-    if (fraction === 0n) return whole.toLocaleString("en-US");
-    const fractionString = fraction
-      .toString()
-      .padStart(decimals, "0")
-      .replace(/0+$/, "")
-      .slice(0, max);
-    return `${whole.toLocaleString("en-US")}.${fractionString}`;
-  } catch {
-    return "—";
-  }
-}
-
-function toBase58(bytes: Uint8Array) {
-  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  let zeros = 0;
-  while (zeros < bytes.length && bytes[zeros] === 0) zeros += 1;
-  const digits = [0];
-  for (const byte of bytes) {
-    let carry = byte;
-    for (let i = 0; i < digits.length; i += 1) {
-      const value = digits[i] * 256 + carry;
-      digits[i] = value % 58;
-      carry = Math.floor(value / 58);
-    }
-    while (carry) {
-      digits.push(carry % 58);
-      carry = Math.floor(carry / 58);
-    }
-  }
-  return "1".repeat(zeros) + digits.reverse().map((d) => alphabet[d]).join("");
+  return fromAtomicDisplay(raw, decimals, max);
 }
 
 function prettifyError(message: string) {
@@ -256,10 +222,12 @@ function TokenPicker({
   value,
   onChange,
   exclude,
+  balances,
 }: {
   value: Token;
   onChange: (token: Token) => void;
   exclude?: string;
+  balances?: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -283,38 +251,62 @@ function TokenPicker({
   const visibleTokens = TOKENS.filter((token) => token.symbol !== exclude);
 
   return (
-    <div className="picker" ref={ref}>
+    <div className={`picker ${open ? "is-open" : ""}`} ref={ref}>
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="picker-btn"
+        className={`picker-btn ${open ? "is-open" : ""}`}
       >
         <span>{value.symbol}</span>
-        <ChevronDown size={13} strokeWidth={2} style={{ transform: open ? "rotate(180deg)" : "none" }} />
+        <ChevronDown
+          size={13}
+          strokeWidth={2}
+          style={{
+            transform: open ? "rotate(180deg)" : "none",
+            transition: "transform 150ms ease",
+          }}
+        />
       </button>
 
       {open && (
         <ul role="listbox" aria-label="Select token" className="picker-menu">
           {visibleTokens.map((token) => {
             const selectedToken = token.symbol === value.symbol;
+            const rawBal = balances?.[token.mint];
+            let balText = "";
+            if (rawBal) {
+              try {
+                if (BigInt(rawBal) > 0n) {
+                  balText = fromAtomicDisplay(rawBal, token.decimals, 4);
+                }
+              } catch {
+                // Ignore malformed balance strings cleanly
+              }
+            }
             return (
               <li key={token.symbol}>
                 <button
                   type="button"
                   role="option"
                   aria-selected={selectedToken}
+                  className="picker-opt"
                   onClick={() => {
                     onChange(token);
                     setOpen(false);
                   }}
                 >
-                  <span>
+                  <span className="picker-opt-left">
                     <strong>{token.symbol}</strong>
                     <small>{token.name}</small>
                   </span>
-                  {selectedToken && <Check size={14} strokeWidth={2.2} style={{ marginLeft: "auto" }} />}
+                  <span className="picker-opt-right">
+                    {balText && <span className="picker-opt-bal mono tabular">{balText}</span>}
+                    {selectedToken && (
+                      <Check size={14} strokeWidth={2.2} className="picker-opt-check" />
+                    )}
+                  </span>
                 </button>
               </li>
             );
@@ -347,6 +339,8 @@ function TerminalContent() {
   const [nowTick, setNowTick] = useState(Date.now());
   const [quoteData, setQuoteData] = useState<QuoteResponse | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteNonce, setQuoteNonce] = useState(0);
+  const [quoteExpired, setQuoteExpired] = useState(false);
   const [executionLoading, setExecutionLoading] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -354,6 +348,8 @@ function TerminalContent() {
   const [signature, setSignature] = useState("");
   const [showReview, setShowReview] = useState(false);
   const [activity, setActivity] = useState<ActivityTx[]>([]);
+  const [balances, setBalances] = useState<Record<string, string>>({});
+  const [balancesLoaded, setBalancesLoaded] = useState(false);
   const [lastPriceUpdate, setLastPriceUpdate] = useState<number>(Date.now());
 
   const chartFitKeyRef = useRef("");
@@ -453,10 +449,25 @@ function TerminalContent() {
     ? Math.max(...chartPoints.map((point) => point.high))
     : visiblePrice;
   const priceChange = liveToken?.price_change_24h ?? 0;
-  const routeCount = quoteData?.route_data?.routePlan?.length ?? 0;
-  const priceImpact = quoteData?.route_data?.priceImpactPct
-    ? `${quoteData.route_data.priceImpactPct}%`
-    : market.slip;
+  const routeCount = quoteData?.routePlan?.length ?? 0;
+  const priceImpact = quoteData?.priceImpactPct
+    ? `${Number(quoteData.priceImpactPct).toFixed(4).replace(/\.?0+$/, "")}%`
+    : "—";
+
+  const atomicInput = useMemo(
+    () => toAtomicUnits(amount, trade.input.decimals),
+    [amount, trade.input.decimals]
+  );
+
+  const payBalanceRaw = balancesLoaded ? (balances[trade.input.mint] ?? "0") : null;
+  const insufficientBalance = useMemo(() => {
+    if (!authenticated || !balancesLoaded || !payBalanceRaw || !atomicInput) return false;
+    try {
+      return BigInt(atomicInput) > BigInt(payBalanceRaw);
+    } catch {
+      return false;
+    }
+  }, [authenticated, atomicInput, balancesLoaded, payBalanceRaw]);
 
   const tokenUsdPrice = useCallback(
     (token: Token) => {
@@ -492,12 +503,20 @@ function TerminalContent() {
   }, [amount, tokenUsdPrice, trade.input, trade.output]);
 
   const outputAmount = quoteData
-    ? formatUnits(quoteData.compliance.net_output, trade.output.decimals)
+    ? formatUnits(quoteData.outAmount, trade.output.decimals)
     : estimatedOutput;
 
-  const minimumReceived = quoteData
-    ? formatUnits(quoteData.route_data.otherAmountThreshold, trade.output.decimals)
+  const minimumReceived = quoteData?.otherAmountThreshold
+    ? formatUnits(quoteData.otherAmountThreshold, trade.output.decimals)
     : "—";
+
+  const routeSummaryText = useMemo(() => {
+    if (!quoteData?.routePlan?.length) return "";
+    return quoteData.routePlan
+      .slice(0, 3)
+      .map((leg, i) => `${leg.swapInfo?.label || `Venue ${i + 1}`} ${leg.percent ?? 100}%`)
+      .join(" + ");
+  }, [quoteData]);
 
   const setSelectedMarket = useCallback((index: number) => {
     setSelected(index);
@@ -561,6 +580,29 @@ function TerminalContent() {
       return false;
     }
   }, []);
+
+  const loadBalances = useCallback(async (forceRefresh = false) => {
+    if (!wallet?.address) {
+      setBalances({});
+      setBalancesLoaded(false);
+      return;
+    }
+    try {
+      const refreshParam = forceRefresh ? "&refresh=true" : "";
+      const res = await fetch(
+        `${ENGINE_URL}/api/balances?wallet=${encodeURIComponent(wallet.address)}${refreshParam}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return;
+      const payload = (await res.json()) as { balances?: Record<string, string> };
+      if (payload?.balances && typeof payload.balances === "object") {
+        setBalances(payload.balances);
+        setBalancesLoaded(true);
+      }
+    } catch {
+      // Keep prior balances cleanly on transient network errors
+    }
+  }, [wallet?.address]);
 
   const loadActivity = useCallback(async () => {
     if (!wallet?.address) return [] as ActivityTx[];
@@ -905,20 +947,84 @@ function TerminalContent() {
   }, [chartPoints, market.symbol, timeframe]);
 
   useEffect(() => {
-    if (!authenticated || !wallet?.address || !user?.id) return;
-    ensureUser().catch((err) =>
-      setError(
-        prettifyError(
-          err instanceof Error ? `Wallet sync failed: ${err.message}` : "Wallet sync failed."
+    if (!authenticated || !wallet?.address) {
+      setBalances({});
+      setBalancesLoaded(false);
+      return;
+    }
+    void loadBalances();
+    if (user?.id) {
+      ensureUser().catch((err) =>
+        setError(
+          prettifyError(
+            err instanceof Error ? `Wallet sync failed: ${err.message}` : "Wallet sync failed."
+          )
         )
-      )
-    );
-    loadActivity();
-  }, [authenticated, wallet?.address, user?.id, ensureUser, loadActivity]);
+      );
+    }
+    void loadActivity();
+  }, [authenticated, wallet?.address, user?.id, ensureUser, loadActivity, loadBalances]);
+
+  // Live debounced quote (200ms) with AbortController + 15s auto-refresh (paused while signing)
+  useEffect(() => {
+    if (executionLoading) return;
+    if (!atomicInput || trade.input.mint === trade.output.mint) {
+      setQuoteData(null);
+      setQuoteLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    let refreshTimer: number | undefined;
+    const slippageBps = Math.max(1, Math.min(5000, Math.round(Number(slippage) * 100) || 50));
+
+    const runQuote = async () => {
+      setQuoteLoading(true);
+      try {
+        const res = await fetch(
+          `${ENGINE_URL}/api/quote?inputMint=${encodeURIComponent(
+            trade.input.mint
+          )}&outputMint=${encodeURIComponent(
+            trade.output.mint
+          )}&amount=${encodeURIComponent(atomicInput)}&slippageBps=${slippageBps}`,
+          { cache: "no-store", signal: controller.signal }
+        );
+        if (!res.ok) throw new Error(await res.text());
+        const data = (await res.json()) as QuoteResponse;
+        if (!controller.signal.aborted) {
+          setQuoteData(data);
+          setQuoteExpired(false);
+          setError((prev) =>
+            prev.toLowerCase().includes("quote") ? "" : prev
+          );
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setQuoteData(null);
+        setError(prettifyError(err instanceof Error ? err.message : "Unable to fetch quote."));
+      } finally {
+        if (!controller.signal.aborted) {
+          setQuoteLoading(false);
+        }
+      }
+    };
+
+    const debounceTimer = window.setTimeout(() => {
+      void runQuote();
+      refreshTimer = window.setInterval(() => {
+        void runQuote();
+      }, 15_000);
+    }, 200);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(debounceTimer);
+      if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
+    };
+  }, [atomicInput, executionLoading, quoteNonce, slippage, trade.input.mint, trade.output.mint]);
 
   const fetchQuote = useCallback(async () => {
-    const numericAmount = Number(amount.replace(/,/g, ""));
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    if (!atomicInput) {
       setError("Enter a valid order size.");
       return false;
     }
@@ -929,13 +1035,16 @@ function TerminalContent() {
 
     setQuoteLoading(true);
     setError("");
+    setQuoteExpired(false);
     setStatus("Fetching live Jupiter route…");
     try {
-      const rawAmount = Math.round(numericAmount * 10 ** trade.input.decimals).toString();
+      const slippageBps = Math.max(1, Math.min(5000, Math.round(Number(slippage) * 100) || 50));
       const res = await fetch(
         `${ENGINE_URL}/api/quote?inputMint=${encodeURIComponent(
           trade.input.mint
-        )}&outputMint=${encodeURIComponent(trade.output.mint)}&amount=${rawAmount}`,
+        )}&outputMint=${encodeURIComponent(
+          trade.output.mint
+        )}&amount=${encodeURIComponent(atomicInput)}&slippageBps=${slippageBps}`,
         { cache: "no-store" }
       );
       if (!res.ok) throw new Error(await res.text());
@@ -951,7 +1060,7 @@ function TerminalContent() {
     } finally {
       setQuoteLoading(false);
     }
-  }, [amount, trade]);
+  }, [atomicInput, slippage, trade.input.mint, trade.input.symbol, trade.output.mint, trade.output.symbol]);
 
   const executeSwap = useCallback(async () => {
     if (!wallet?.address) {
@@ -962,12 +1071,22 @@ function TerminalContent() {
       await fetchQuote();
       return;
     }
+    if (!atomicInput) {
+      setError("Enter a valid order size.");
+      return;
+    }
+    if (insufficientBalance) {
+      setError(`Insufficient ${trade.input.symbol} balance.`);
+      return;
+    }
 
     setExecutionLoading(true);
     setError("");
-    setStatus("Preparing transaction…");
+    setQuoteExpired(false);
+    setStatus("Building transaction…");
     setNotification("");
 
+    let broadcastSig = "";
     try {
       await ensureUser();
       const swapRes = await fetch(`${ENGINE_URL}/api/swap`, {
@@ -975,79 +1094,115 @@ function TerminalContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userPublicKey: wallet.address,
-          quoteResponse: quoteData.route_data,
+          quoteResponse: quoteData.quoteResponse,
         }),
       });
-      if (!swapRes.ok) throw new Error(await swapRes.text());
+      if (!swapRes.ok) {
+        const errText = await swapRes.text();
+        if (/expire|blockhash|quote|stale/i.test(errText)) {
+          setQuoteExpired(true);
+        }
+        throw new Error(errText);
+      }
       const swapData = await swapRes.json();
       if (!swapData.swapTransaction) {
         throw new Error("No signable transaction returned by the engine.");
       }
 
-      setStatus("Awaiting wallet approval…");
-      const binary = atob(swapData.swapTransaction);
-      const txBytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+      const txBytes = base64ToUint8Array(swapData.swapTransaction);
+      verifySolanaSwapTx(txBytes, wallet.address);
+
+      setStatus("Awaiting wallet signature…");
       const result = await signAndSendTransaction({
         transaction: txBytes,
         wallet,
         chain: "solana:mainnet",
       });
-      const sig = toBase58(result.signature);
-      setSignature(sig);
+      broadcastSig = normalizeSignatureToBase58(result.signature as string | Uint8Array);
+      setSignature(broadcastSig);
       setNotification("submitted");
-      setStatus("Transaction broadcast. Waiting for Solana confirmation…");
+      setStatus("Broadcasting to Solana… Confirming on-chain…");
 
-      const numericAmount = Number(amount.replace(/,/g, ""));
-      const rawAmount = Math.round(numericAmount * 10 ** trade.input.decimals).toString();
+      const humanPaid = fromAtomicPlain(atomicInput, trade.input.decimals, trade.input.decimals);
+      const humanReceived = fromAtomicPlain(
+        quoteData.outAmount,
+        trade.output.decimals,
+        trade.output.decimals
+      );
+      const humanTds = fromAtomicPlain(
+        quoteData.tdsEstimate.tdsDeducted,
+        trade.output.decimals,
+        trade.output.decimals
+      );
+
       const recordRes = await fetch(`${ENGINE_URL}/api/transactions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tx_signature: sig,
+          tx_signature: broadcastSig,
           user_wallet: wallet.address,
           input_token: trade.input.symbol,
           output_token: trade.output.symbol,
-          amount: rawAmount,
-          tds_deducted: quoteData.compliance.tds_deducted,
+          amount: humanPaid,
+          out_amount: humanReceived,
+          route_summary: routeSummaryText || undefined,
+          tds_deducted: humanTds,
         }),
       });
       if (!recordRes.ok) {
-        throw new Error(`Transaction was sent, but could not be recorded: ${await recordRes.text()}`);
+        throw new Error(
+          `Broadcast succeeded (${broadcastSig.slice(0, 8)}…), but receipt logging failed: ${await recordRes.text()}`
+        );
       }
 
       setShowReview(false);
       setQuoteData(null);
-      const confirmation = await waitForConfirmation(sig);
+      const confirmation = await waitForConfirmation(broadcastSig);
       if (confirmation === "SUCCESS") {
         setNotification("confirmed");
-        setStatus("Transaction confirmed on Solana.");
-        await loadActivity();
+        setStatus("Swap confirmed.");
+        await Promise.all([loadActivity(), loadBalances(true)]);
       } else if (confirmation === "FAILED") {
         setNotification("failed");
         setStatus("Solana reported the transaction as failed.");
       } else {
-        setStatus("Submitted. Confirmation is still pending.");
-        await loadActivity();
+        setStatus("Submitted. Confirmation is still pending — check Solscan receipt.");
+        await Promise.all([loadActivity(), loadBalances(true)]);
       }
     } catch (err) {
-      setNotification(err instanceof Error && signature ? "failed" : "");
-      setError(prettifyError(err instanceof Error ? err.message : "Transaction failed."));
+      const rawMsg = err instanceof Error ? err.message : "Transaction failed.";
+      if (/reject|declined|cancel/i.test(rawMsg)) {
+        setError("Signature request was cancelled in your wallet.");
+      } else if (/expire|blockhash/i.test(rawMsg)) {
+        setQuoteExpired(true);
+        setError("Quote expired before confirmation. Refresh the quote and retry.");
+      } else if (/insufficient.*lamport|insufficient funds/i.test(rawMsg)) {
+        setError("Insufficient SOL available for transaction fees.");
+      } else {
+        setError(prettifyError(rawMsg));
+      }
+      setNotification(broadcastSig ? "failed" : "");
       setStatus("");
     } finally {
       setExecutionLoading(false);
     }
   }, [
-    amount,
+    atomicInput,
     ensureUser,
     fetchQuote,
+    insufficientBalance,
     loadActivity,
+    loadBalances,
     login,
     quoteData,
+    routeSummaryText,
     signAndSendTransaction,
-    trade,
+    trade.input.decimals,
+    trade.input.symbol,
+    trade.output.decimals,
+    trade.output.symbol,
     waitForConfirmation,
     wallet,
-    signature,
   ]);
 
   const flipTrade = () => {
@@ -1779,6 +1934,8 @@ function TerminalContent() {
         }
 
         .leg {
+          position: relative;
+          overflow: visible;
           background: var(--sheet);
           border: 1px solid var(--rule-soft);
           padding: 12px;
@@ -1791,8 +1948,30 @@ function TerminalContent() {
         .leg-top {
           display: flex;
           justify-content: space-between;
+          align-items: center;
+          gap: 8px;
           color: var(--ink-2);
           font-size: 12px;
+        }
+
+        .bal-row {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+
+        .bal-btn {
+          padding: 2px 7px;
+          border-radius: 999px;
+          border: 1px solid var(--rule-soft);
+          font-size: 10.5px;
+          font-weight: 600;
+          color: var(--ink-2);
+        }
+
+        .bal-btn:hover {
+          border-color: var(--ink);
+          color: var(--ink);
         }
 
         .leg-main {
@@ -1833,66 +2012,6 @@ function TerminalContent() {
         .flip:hover {
           background: var(--star);
           color: var(--star-ink);
-        }
-
-        .picker {
-          position: relative;
-        }
-
-        .picker-btn {
-          min-height: 34px;
-          padding: 0 10px 0 12px;
-          border-radius: 999px;
-          border: 1px solid var(--rule-soft);
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          font-weight: 700;
-        }
-
-        .picker-btn:hover {
-          border-color: var(--ink);
-        }
-
-        .picker-menu {
-          position: absolute;
-          top: calc(100% + 6px);
-          right: 0;
-          z-index: 25;
-          min-width: 215px;
-          max-height: 300px;
-          overflow-y: auto;
-          background: var(--sheet);
-          border: 1px solid var(--ink);
-          box-shadow: var(--shadow);
-          margin: 0;
-          padding: 4px;
-          list-style: none;
-        }
-
-        .picker-menu button {
-          width: 100%;
-          min-height: 40px;
-          padding: 6px 8px;
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          text-align: left;
-        }
-
-        .picker-menu button:hover,
-        .picker-menu button[aria-selected="true"] {
-          background: var(--raise);
-        }
-
-        .picker-menu span {
-          display: flex;
-          flex-direction: column;
-        }
-
-        .picker-menu small {
-          color: var(--ink-2);
-          font-size: 11px;
         }
 
         .facts {
@@ -2522,7 +2641,7 @@ function TerminalContent() {
                 <thead>
                   <tr>
                     <th>Swap</th>
-                    <th>Raw amount</th>
+                    <th>Amount paid</th>
                     <th>{activityTab === "tds" ? "1% TDS" : "Status"}</th>
                     <th>Receipt</th>
                   </tr>
@@ -2535,10 +2654,14 @@ function TerminalContent() {
                           {tx.input_token} → {tx.output_token}
                         </strong>
                       </td>
-                      <td className="mono">{tx.amount}</td>
+                      <td className="mono">
+                        {tx.amount} {tx.input_token}
+                      </td>
                       <td>
                         {activityTab === "tds" ? (
-                          <span className="mono">{tx.tds_deducted}</span>
+                          <span className="mono">
+                            {tx.tds_deducted} {tx.output_token}
+                          </span>
                         ) : (
                           <span
                             className={`chip ${
@@ -2617,15 +2740,46 @@ function TerminalContent() {
         <div className="leg">
           <div className="leg-top">
             <span>You pay</span>
-            <span>{trade.input.name}</span>
+            {authenticated && payBalanceRaw !== null ? (
+              <div className="bal-row mono">
+                <span>
+                  Bal: {formatUnits(payBalanceRaw, trade.input.decimals, 4)} {trade.input.symbol}
+                </span>
+                <button
+                  type="button"
+                  className="bal-btn"
+                  onClick={() => {
+                    setAmount(halfAtomicUnits(payBalanceRaw, trade.input.decimals));
+                    setShowReview(false);
+                  }}
+                >
+                  Half
+                </button>
+                <button
+                  type="button"
+                  className="bal-btn"
+                  onClick={() => {
+                    setAmount(
+                      maxSpendableAmount(payBalanceRaw, trade.input.symbol, trade.input.decimals)
+                    );
+                    setShowReview(false);
+                  }}
+                >
+                  Max
+                </button>
+              </div>
+            ) : (
+              <span>{trade.input.name}</span>
+            )}
           </div>
           <div className="leg-main">
             <input
               className="amount"
               value={amount}
               onChange={(e) => {
-                setAmount(e.target.value.replace(/[^0-9.]/g, ""));
-                setQuoteData(null);
+                const next = e.target.value.replace(/[^0-9.]/g, "");
+                setAmount(next);
+                if (!next || Number(next) <= 0) setQuoteData(null);
                 setShowReview(false);
               }}
               inputMode="decimal"
@@ -2634,6 +2788,7 @@ function TerminalContent() {
             <TokenPicker
               value={payToken}
               exclude={receiveToken.symbol}
+              balances={balancesLoaded ? balances : undefined}
               onChange={(token) => {
                 setPayToken(token);
                 setQuoteData(null);
@@ -2658,12 +2813,20 @@ function TerminalContent() {
             <span>{trade.output.name}</span>
           </div>
           <div className="leg-main">
-            <div className="amount" aria-live="polite">
+            <div
+              className="amount"
+              aria-live="polite"
+              style={{
+                opacity: quoteLoading && quoteData ? 0.55 : 1,
+                transition: "opacity 120ms ease",
+              }}
+            >
               {outputAmount}
             </div>
             <TokenPicker
               value={receiveToken}
               exclude={payToken.symbol}
+              balances={balancesLoaded ? balances : undefined}
               onChange={(token) => {
                 setReceiveToken(token);
                 setQuoteData(null);
@@ -2673,22 +2836,27 @@ function TerminalContent() {
           </div>
         </div>
 
-        <dl className="facts">
+        <dl
+          className="facts"
+          style={{
+            opacity: quoteLoading && quoteData ? 0.55 : 1,
+            transition: "opacity 120ms ease",
+          }}
+        >
           <div>
-            <dt>Route ({routeCount || 2} venues)</dt>
+            <dt>
+              Route ({routeCount || 2} venue{(routeCount || 2) === 1 ? "" : "s"})
+            </dt>
             <dd className="route">
-              {(quoteData?.route_data?.routePlan?.slice(0, 3) ?? []).map(
-                (item: any, index: number) => (
+              {(quoteData?.routePlan?.slice(0, 3) ?? []).map(
+                (item, index) => (
                   <span key={`${item?.swapInfo?.label ?? "venue"}-${index}`}>
-                    {item?.swapInfo?.label ?? `Venue ${index + 1}`} {item?.percent ?? "—"}%
+                    {item?.swapInfo?.label ?? `Venue ${index + 1}`} {item?.percent ?? 100}%
                   </span>
                 )
               )}
               {!quoteData && (
-                <>
-                  <span>Meteora DLMM 70% (ex.)</span>
-                  <span>Orca 30% (ex.)</span>
-                </>
+                <span>{quoteLoading ? "Fetching live route…" : "Enter amount for quote"}</span>
               )}
             </dd>
           </div>
@@ -2701,10 +2869,10 @@ function TerminalContent() {
             <dd>{minimumReceived === "—" ? "—" : `${minimumReceived} ${trade.output.symbol}`}</dd>
           </div>
           <div>
-            <dt>1% TDS estimate</dt>
+            <dt>1% TDS estimate (info)</dt>
             <dd>
               {quoteData
-                ? `${formatUnits(quoteData.compliance.tds_deducted, trade.output.decimals)} ${
+                ? `${formatUnits(quoteData.tdsEstimate.tdsDeducted, trade.output.decimals)} ${
                     trade.output.symbol
                   }`
                 : "Shown on quote"}
@@ -2714,20 +2882,33 @@ function TerminalContent() {
             <dt>Lightyear fee</dt>
             <dd>0% beta</dd>
           </div>
+          {quoteData?.contextSlot && (
+            <div>
+              <dt>Quote source</dt>
+              <dd className="mono">Slot #{quoteData.contextSlot.toLocaleString("en-US")}</dd>
+            </div>
+          )}
         </dl>
 
         <button
           className="primary"
           type="button"
-          onClick={quoteData ? executeSwap : fetchQuote}
-          disabled={quoteLoading || executionLoading}
+          onClick={() => {
+            if (insufficientBalance) return;
+            if (quoteData) {
+              setShowReview(true);
+            } else {
+              void fetchQuote();
+            }
+          }}
+          disabled={quoteLoading || executionLoading || insufficientBalance}
         >
-          {quoteLoading
-            ? "Fetching live route…"
-            : executionLoading
-              ? "Awaiting signature…"
-              : quoteData
-                ? "Swap"
+          {insufficientBalance
+            ? `Insufficient ${trade.input.symbol} balance`
+            : quoteLoading
+              ? "Fetching live route…"
+              : executionLoading
+                ? "Awaiting signature…"
                 : "Review Execution"}
         </button>
 
@@ -2736,7 +2917,23 @@ function TerminalContent() {
         {error && (
           <div className="ticket-err" role="alert">
             <AlertCircle size={15} />
-            <div style={{ flex: 1 }}>{error}</div>
+            <div style={{ flex: 1 }}>
+              <div>{error}</div>
+              {quoteExpired && (
+                <button
+                  type="button"
+                  className="text-btn"
+                  style={{ marginTop: 4, textDecoration: "underline" }}
+                  onClick={() => {
+                    setQuoteExpired(false);
+                    setError("");
+                    setQuoteNonce((n) => n + 1);
+                  }}
+                >
+                  Refresh quote
+                </button>
+              )}
+            </div>
             <button type="button" onClick={() => setError("")} aria-label="Dismiss error">
               <X size={14} />
             </button>
@@ -2837,13 +3034,13 @@ function TerminalContent() {
               <div>
                 <span>You pay</span>
                 <b>
-                  {Number(amount).toLocaleString("en-US")} {trade.input.symbol}
+                  {amount} {trade.input.symbol}
                 </b>
               </div>
               <div>
-                <span>Net received (after 1% TDS estimate)</span>
+                <span>You receive (est. gross)</span>
                 <b>
-                  {formatUnits(quoteData.compliance.net_output, trade.output.decimals)}{" "}
+                  {formatUnits(quoteData.outAmount, trade.output.decimals)}{" "}
                   {trade.output.symbol}
                 </b>
               </div>
@@ -2855,9 +3052,12 @@ function TerminalContent() {
               </div>
             </div>
             <p className="ticket-msg">
-              Routed across {routeCount || 1} venue{(routeCount || 1) === 1 ? "" : "s"}. 1% TDS
-              estimate: {formatUnits(quoteData.compliance.tds_deducted, trade.output.decimals)}{" "}
-              {trade.output.symbol}.
+              {routeSummaryText ? `Route: ${routeSummaryText}. ` : ""}
+              {quoteData.contextSlot ? `Solana slot #${quoteData.contextSlot.toLocaleString("en-US")}. ` : ""}
+              Price impact: {priceImpact}. Network fee paid in SOL (~0.000005–0.001 SOL).
+              Informational 1% TDS estimate:{" "}
+              {formatUnits(quoteData.tdsEstimate.tdsDeducted, trade.output.decimals)}{" "}
+              {trade.output.symbol} (not withheld on-chain).
             </p>
             <div className="modal-actions">
               <button
@@ -2871,14 +3071,16 @@ function TerminalContent() {
               <button
                 type="button"
                 className="primary"
-                disabled={executionLoading}
+                disabled={executionLoading || insufficientBalance}
                 onClick={executeSwap}
               >
                 {executionLoading
                   ? "Signing…"
-                  : authenticated
-                    ? "Swap"
-                    : "Connect Wallet"}
+                  : insufficientBalance
+                    ? `Insufficient ${trade.input.symbol}`
+                    : authenticated
+                      ? "Confirm & Sign in Wallet"
+                      : "Connect Wallet"}
               </button>
             </div>
           </div>

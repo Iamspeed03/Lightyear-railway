@@ -5,6 +5,7 @@ import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, ExternalLink, Moon, RefreshCw, Sun } from "lucide-react";
 import { useWalletBridge } from "../../../components/Providers";
+import { ENGINE_URL } from "../../../lib/engine";
 
 type ReceiptTx = {
   id: number;
@@ -12,15 +13,12 @@ type ReceiptTx = {
   input_token: string;
   output_token: string;
   amount: string;
+  out_amount?: string | null;
+  route_summary?: string | null;
   tds_deducted: string;
   status: string;
   created_at: string;
 };
-
-const ENGINE_URL =
-  process.env.NEXT_PUBLIC_ENGINE_API_URL ||
-  process.env.NEXT_PUBLIC_ENGINE_URL ||
-  "http://localhost:8080";
 
 export default function TerminalHistoryPage() {
   const { authenticated, login, logout, wallets } = useWalletBridge();
@@ -82,8 +80,10 @@ export default function TerminalHistoryPage() {
       "tx_signature",
       "input_token",
       "output_token",
-      "amount",
-      "tds_deducted",
+      "amount_paid",
+      "amount_received",
+      "route_summary",
+      "tds_estimate",
       "status",
       "created_at",
     ];
@@ -96,6 +96,8 @@ export default function TerminalHistoryPage() {
           t.input_token,
           t.output_token,
           t.amount,
+          t.out_amount ?? "",
+          t.route_summary ?? "",
           t.tds_deducted,
           t.status,
           t.created_at,
@@ -539,7 +541,8 @@ export default function TerminalHistoryPage() {
               <thead>
                 <tr>
                   <th>Pair</th>
-                  <th>Raw input amount</th>
+                  <th>Amount paid</th>
+                  <th>Received</th>
                   <th>1% TDS estimate</th>
                   <th>Status</th>
                   <th>Date</th>
@@ -554,8 +557,15 @@ export default function TerminalHistoryPage() {
                         {tx.input_token} → {tx.output_token}
                       </strong>
                     </td>
-                    <td className="mono">{tx.amount}</td>
-                    <td className="mono">{tx.tds_deducted}</td>
+                    <td className="mono">
+                      {tx.amount} {tx.input_token}
+                    </td>
+                    <td className="mono">
+                      {tx.out_amount ? `${tx.out_amount} ${tx.output_token}` : "—"}
+                    </td>
+                    <td className="mono">
+                      {tx.tds_deducted} {tx.output_token}
+                    </td>
                     <td>
                       <span
                         className={`chip ${

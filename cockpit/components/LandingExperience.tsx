@@ -3,7 +3,30 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { HeroChartBackdrop } from "./HeroChartBackdrop";
 import { SiteFooter, SiteNav, StarSvg } from "./SiteChrome";
+
+type BezelToken = {
+  symbol: string;
+  price: number;
+  change24h: number;
+};
+
+const DEFAULT_BEZEL_TOKENS: BezelToken[] = [
+  { symbol: "SOL", price: 58.18, change24h: 0.56 },
+  { symbol: "ETH", price: 1491.8, change24h: 2.25 },
+  { symbol: "JUP", price: 0.209, change24h: 6.46 },
+  { symbol: "WBTC", price: 48580.85, change24h: 2.21 },
+];
+
+function formatBezelPrice(sym: string, price: number): string {
+  if (!Number.isFinite(price) || price <= 0) return "—";
+  const digits = sym === "JUP" ? 4 : price >= 1000 ? 0 : 2;
+  return `$${price.toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })}`;
+}
 
 const STATEMENT_PROMISES = [
   {
@@ -119,12 +142,62 @@ export function LandingExperience() {
   const starWrapRef = useRef<HTMLSpanElement | null>(null);
   const w1Ref = useRef<HTMLSpanElement | null>(null);
   const w2Ref = useRef<HTMLSpanElement | null>(null);
+  const pillRef = useRef<HTMLDivElement | null>(null);
   const fadeRef = useRef<HTMLDivElement | null>(null);
+  const foldFadeRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [inStarBeat, setInStarBeat] = useState(false);
   const [rawOpen, setRawOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [bezelTokens, setBezelTokens] = useState<BezelToken[]>(DEFAULT_BEZEL_TOKENS);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchBezel = async () => {
+      try {
+        const res = await fetch("/api/tokens?symbols=SOL%2BETH%2BJUP%2BWBTC", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const payload = await res.json();
+        const rows = Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload?.symbols)
+            ? payload.symbols
+            : Array.isArray(payload)
+              ? payload
+              : [];
+
+        const bySym = new Map<string, BezelToken>();
+        for (const item of rows) {
+          const sym = String(item?.symbol ?? item?.ticker ?? "")
+            .replace(/@.*$/, "")
+            .toUpperCase();
+          const price = Number(item?.current_price ?? item?.price ?? item?.last ?? item?.value);
+          const change24h = Number(
+            item?.price_change_24h ?? item?.daily_change_percentage ?? item?.change_24h ?? 0
+          );
+          if (sym && Number.isFinite(price) && price > 0) {
+            bySym.set(sym, {
+              symbol: sym,
+              price,
+              change24h: Number.isFinite(change24h) ? change24h : 0,
+            });
+          }
+        }
+        if (bySym.size > 0) {
+          setBezelTokens((prev) => prev.map((t) => bySym.get(t.symbol) ?? t));
+        }
+      } catch {
+        // Keep clean fallback prices if offline
+      }
+    };
+    void fetchBezel();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const coverEl = coverRef.current;
@@ -178,15 +251,28 @@ export function LandingExperience() {
         w2Ref.current.style.transform = "";
         w2Ref.current.style.opacity = "";
       }
+      if (pillRef.current) {
+        pillRef.current.style.opacity = "";
+      }
       if (fadeRef.current) {
         fadeRef.current.style.transform = "";
         fadeRef.current.style.opacity = "";
+      }
+      if (foldFadeRef.current) {
+        foldFadeRef.current.style.opacity = "";
+      }
+      if (backdropRef.current) {
+        backdropRef.current.style.opacity = "";
       }
       if (starWrapRef.current) {
         starWrapRef.current.style.opacity = "1";
       }
       if (stageRef.current) {
         stageRef.current.style.backgroundColor = "";
+      }
+      if (statementEl) {
+        statementEl.style.opacity = "";
+        statementEl.style.pointerEvents = "";
       }
       clearAndHideCanvas();
     };
@@ -204,7 +290,7 @@ export function LandingExperience() {
       const scrollable = Math.max(1, coverEl.offsetHeight - stageHeight);
       const p = Math.min(1, Math.max(0, (startTop - rect.top) / scrollable));
 
-      const wordFade = Math.max(0, 1 - p / 0.42);
+      const wordFade = Math.max(0, 1 - p / 0.36);
       const wordShift = p * 85;
       if (w1Ref.current) {
         w1Ref.current.style.transform = `translate3d(${-wordShift}px, 0, 0)`;
@@ -215,17 +301,33 @@ export function LandingExperience() {
         w2Ref.current.style.opacity = String(wordFade);
       }
 
-      const contentFade = Math.max(0, 1 - p / 0.34);
+      const contentFade = Math.max(0, 1 - p / 0.30);
+      if (pillRef.current) {
+        pillRef.current.style.opacity = String(contentFade);
+      }
       if (fadeRef.current) {
         fadeRef.current.style.opacity = String(contentFade);
-        fadeRef.current.style.transform = `translate3d(0, ${p * 28}px, 0)`;
+        fadeRef.current.style.transform = `translate3d(0, ${p * 24}px, 0)`;
+      }
+      if (foldFadeRef.current) {
+        foldFadeRef.current.style.opacity = String(contentFade);
+      }
+      if (backdropRef.current) {
+        backdropRef.current.style.opacity = String(contentFade);
+      }
+
+      if (statementEl) {
+        const statementAlpha =
+          p < 0.78 ? 0 : Math.min(1, Math.max(0, (p - 0.78) / 0.14));
+        statementEl.style.opacity = String(statementAlpha);
+        statementEl.style.pointerEvents = statementAlpha < 0.05 ? "none" : "";
       }
 
       const statementTop = statementEl ? statementEl.getBoundingClientRect().top : Infinity;
-      const handedOff = p >= 0.98 || statementTop <= startTop + 4;
+      const handedOff = p >= 0.94 || statementTop <= startTop + 4;
 
       if (stageRef.current) {
-        stageRef.current.style.backgroundColor = p >= 0.95 ? "#ffca1c" : "";
+        stageRef.current.style.backgroundColor = p >= 0.90 ? "#ffca1c" : "";
       }
 
       if (p <= 0 || handedOff) {
@@ -254,13 +356,13 @@ export function LandingExperience() {
 
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const t = Math.min(1, Math.max(0, p / 0.94));
+      const t = Math.min(1, Math.max(0, p / 0.92));
       const posEase = 1 - Math.pow(1 - t, 2);
-      const radiusEase = Math.pow(t, 2.4);
+      const radiusEase = Math.pow(t, 2.05);
 
       const x = cx + (vw / 2 - cx) * posEase;
       const y = cy + (vh / 2 - cy) * posEase;
-      const maxR = Math.hypot(vw, vh) * 1.4;
+      const maxR = Math.hypot(vw, vh) * 1.15;
       const r = startR + (maxR - startR) * radiusEase;
       const angleRad = ((135 * radiusEase) * Math.PI) / 180;
 
@@ -315,7 +417,17 @@ export function LandingExperience() {
            ======================================================= */}
         <section id="cover" ref={coverRef} className="ly-cover-track">
           <div ref={stageRef} className="ly-cover-stage">
+            <HeroChartBackdrop
+              solPrice={bezelTokens[0]?.price}
+              backdropRef={backdropRef}
+            />
+            <div ref={foldFadeRef} className="ly-hero-fold-fade" aria-hidden="true" />
             <div className="ly-wrap ly-hero-center">
+              <div ref={pillRef} className="ly-hero-status-pill mono">
+                <span className="ly-live-dot" aria-hidden="true" />
+                <span>Solana DEX Aggregator · Non-Custodial · 0% Beta Fee</span>
+              </div>
+
               <h1 className="ly-cover-wordmark" aria-label="Lightyear">
                 <span ref={w1Ref} className="w1">
                   Light
@@ -330,8 +442,9 @@ export function LandingExperience() {
 
               <div ref={fadeRef} className="ly-cover-fade">
                 <p className="ly-hero-sub">
-                  A Solana trading terminal that shows where every number comes from, and never
-                  moves a token you didn’t sign for.
+                  Swap Solana tokens at the best split-routed price across Meteora, Orca, and
+                  Jupiter—signed directly from your wallet with live block citations and 1% TDS
+                  receipts.
                 </p>
 
                 <div className="ly-hero-cta">
@@ -340,19 +453,46 @@ export function LandingExperience() {
                   </Link>
                 </div>
 
+                <p className="ly-hero-cue mono">
+                  1. Connect wallet · 2. Pick a Solana pair · 3. Sign swap on-chain
+                </p>
+
                 <div className="ly-hero-shot-wrap">
                   <Link
                     href="/terminal"
                     className="ly-hero-shot-frame"
                     aria-label="Open Lightyear Solana trading terminal"
                   >
+                    <div className="ly-hero-bezel">
+                      <div className="ly-hero-bezel-feed mono tabular">
+                        {bezelTokens.map((tok, i) => {
+                          const up = tok.change24h >= 0;
+                          return (
+                            <span
+                              key={tok.symbol}
+                              className={`ly-bezel-item ${i > 0 ? "ly-bezel-item--desk" : ""}`}
+                            >
+                              <b>{tok.symbol}</b>
+                              <span>{formatBezelPrice(tok.symbol, tok.price)}</span>
+                              <em className={up ? "is-up" : "is-down"}>
+                                {up ? "+" : ""}
+                                {tok.change24h.toFixed(2)}%
+                              </em>
+                            </span>
+                          );
+                        })}
+                      </div>
+                      <span className="ly-hero-bezel-cta mono">Launch live terminal ↗</span>
+                    </div>
+
                     <Image
-                      src="/images/terminal-preview.png"
+                      src="/images/terminal-preview.webp"
                       alt="Lightyear non-custodial Solana trading terminal showing live SOL/USDC chart and Meteora DLMM / Orca split-route swap ticket"
                       width={2880}
                       height={1800}
                       unoptimized
                       priority
+                      fetchPriority="high"
                       className="w-full h-auto block"
                     />
                   </Link>

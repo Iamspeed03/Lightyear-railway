@@ -27,6 +27,10 @@ impl Config {
                 .ok()
                 .as_deref()
                 .unwrap_or(""),
+            std::env::var("CORS_ALLOWED_ORIGINS")
+                .ok()
+                .as_deref()
+                .unwrap_or(""),
             std::env::var("FRONTEND_URL").ok().as_deref().unwrap_or(""),
         );
 
@@ -76,10 +80,14 @@ pub fn resolve_listen_addr(port_env: Option<&str>) -> String {
     format!("0.0.0.0:{port}")
 }
 
-/// Parses comma-separated origins, always allowing `http://localhost:3000` first, trimming `/` and deduplicating.
-pub fn parse_allowed_origins(allowed_origins_env: &str, frontend_url_env: &str) -> Vec<String> {
+/// Parses comma-separated origins, always allowing standard local & Railway frontend origins.
+pub fn parse_allowed_origins(
+    allowed_origins_env: &str,
+    cors_allowed_origins_env: &str,
+    frontend_url_env: &str,
+) -> Vec<String> {
     let mut seen = HashSet::new();
-    let mut origins = Vec::with_capacity(4);
+    let mut origins = Vec::with_capacity(8);
 
     let mut add_origin = |raw: &str| {
         let trimmed = raw.trim().trim_end_matches('/');
@@ -91,8 +99,19 @@ pub fn parse_allowed_origins(allowed_origins_env: &str, frontend_url_env: &str) 
         }
     };
 
-    add_origin("http://localhost:3000");
+    for default_origin in [
+        "http://localhost:3000",
+        "http://localhost:3005",
+        "http://127.0.0.1:3005",
+        "http://localhost:3006",
+        "https://lightyear.up.railway.app",
+    ] {
+        add_origin(default_origin);
+    }
     for part in allowed_origins_env.split(',') {
+        add_origin(part);
+    }
+    for part in cors_allowed_origins_env.split(',') {
         add_origin(part);
     }
     for part in frontend_url_env.split(',') {
@@ -117,14 +136,20 @@ mod tests {
     fn test_parse_allowed_origins() {
         let got = parse_allowed_origins(
             " https://app.example.com/ , https://staging.example.com ",
+            "https://extra.example.com/",
             "https://prod.example.com/",
         );
         assert_eq!(
             got,
             vec![
                 "http://localhost:3000",
+                "http://localhost:3005",
+                "http://127.0.0.1:3005",
+                "http://localhost:3006",
+                "https://lightyear.up.railway.app",
                 "https://app.example.com",
                 "https://staging.example.com",
+                "https://extra.example.com",
                 "https://prod.example.com",
             ]
         );

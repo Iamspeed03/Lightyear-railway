@@ -1,7 +1,9 @@
 use axum::{
+    Json,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use serde_json::json;
 use thiserror::Error;
 
 /// Typed application error mapping domain/service failures to exact HTTP status codes.
@@ -35,14 +37,14 @@ pub enum AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         match self {
-            Self::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg).into_response(),
-            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized").into_response(),
-            Self::NotFound(msg) => (StatusCode::NOT_FOUND, msg).into_response(),
-            Self::Conflict(msg) => (StatusCode::CONFLICT, msg).into_response(),
-            Self::ServiceUnavailable(msg) => (StatusCode::SERVICE_UNAVAILABLE, msg).into_response(),
-            Self::BadGateway(msg) => (StatusCode::BAD_GATEWAY, msg).into_response(),
+            Self::BadRequest(msg) => (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response(),
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Unauthorized" }))).into_response(),
+            Self::NotFound(msg) => (StatusCode::NOT_FOUND, Json(json!({ "error": msg }))).into_response(),
+            Self::Conflict(msg) => (StatusCode::CONFLICT, Json(json!({ "error": msg }))).into_response(),
+            Self::ServiceUnavailable(msg) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": msg }))).into_response(),
+            Self::BadGateway(msg) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg }))).into_response(),
             Self::UpstreamVerbatim { status, body } => (status, body).into_response(),
-            Self::Internal(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg).into_response(),
+            Self::Internal(msg) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": msg }))).into_response(),
         }
     }
 }

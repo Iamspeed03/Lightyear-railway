@@ -15,8 +15,14 @@ CREATE TABLE IF NOT EXISTS transactions (
     tx_signature VARCHAR(255) UNIQUE NOT NULL,   -- The Solana transaction hash
     input_token VARCHAR(255) NOT NULL,           -- e.g., 'SOL' or 'USDC'
     output_token VARCHAR(255) NOT NULL,          
-    amount NUMERIC NOT NULL,                     -- High precision numeric for DeFi amounts
-    tds_deducted NUMERIC NOT NULL,               -- The 1% tax calculated
+    amount NUMERIC NOT NULL,                     -- High precision numeric for swap amounts
+    tds_deducted NUMERIC NOT NULL,               -- Informational 1% TDS estimate
     status VARCHAR(50) DEFAULT 'PENDING',        -- PENDING, SUCCESS, or FAILED
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS out_amount NUMERIC;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS route_summary TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_users_solana_wallet ON users (solana_wallet);
+CREATE INDEX IF NOT EXISTS idx_transactions_user_created ON transactions (user_id, created_at DESC);

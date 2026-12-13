@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-/// Matches the JSON returned by Jupiter Swap v1 `/quote` and forwarded in `route_data`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// Matches the JSON returned by Jupiter Swap v1 `/quote`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct QuoteResponse {
     pub input_mint: String,
@@ -18,6 +18,10 @@ pub struct QuoteResponse {
     pub price_impact_pct: String,
     #[serde(default)]
     pub route_plan: Vec<RoutePlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_slot: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_taken: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -44,6 +48,7 @@ pub struct SwapInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct ComplianceInfo {
     pub gross_output: String,
     pub tds_deducted: String,
@@ -52,9 +57,22 @@ pub struct ComplianceInfo {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EnrichedQuoteResponse {
-    pub route_data: QuoteResponse,
-    pub compliance: ComplianceInfo,
+    pub input_mint: String,
+    pub in_amount: String,
+    pub output_mint: String,
+    pub out_amount: String,
+    pub other_amount_threshold: String,
+    pub slippage_bps: i32,
+    pub price_impact_pct: String,
+    pub route_plan: Vec<RoutePlan>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_slot: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_taken: Option<f64>,
+    pub tds_estimate: ComplianceInfo,
+    pub quote_response: Map<String, Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -64,4 +82,14 @@ pub struct LocalSwapRequest {
     pub user_public_key: String,
     #[serde(default)]
     pub quote_response: Option<Map<String, Value>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifiedSwapResponse {
+    pub swap_transaction: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_valid_block_height: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prioritization_fee_lamports: Option<Value>,
 }

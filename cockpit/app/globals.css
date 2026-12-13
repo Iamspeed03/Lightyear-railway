@@ -294,7 +294,7 @@ input:focus-visible {
 
 .ly-cover-track {
   position: relative;
-  height: 175svh;
+  height: 158svh;
   background: var(--void);
   overflow-x: clip;
 }
@@ -302,21 +302,103 @@ input:focus-visible {
 .ly-cover-stage {
   position: sticky;
   top: 62px;
-  min-height: calc(100svh - 62px);
+  height: calc(100svh - 62px);
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  padding: clamp(44px, 7vh, 84px) 0 0;
-  overflow-x: clip;
-  border-bottom: 1px solid var(--border-nav);
+  padding: clamp(24px, 3.8vh, 46px) 0 0;
+  overflow: hidden;
+}
+
+/* Full-Bleed Animated Candlestick Canvas Backdrop */
+.ly-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.ly-hero-chart-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ly-hero-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.72) 0%,
+      rgba(0, 0, 0, 0) 15%,
+      rgba(0, 0, 0, 0) 76%,
+      rgba(0, 0, 0, 0.94) 100%
+    ),
+    radial-gradient(
+      ellipse 58% 54% at 50% 34%,
+      rgba(0, 0, 0, 0.86) 0%,
+      rgba(0, 0, 0, 0.56) 52%,
+      rgba(0, 0, 0, 0.18) 100%
+    );
 }
 
 .ly-hero-center {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   width: 100%;
+}
+
+.ly-hero-status-pill {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  margin-bottom: 14px;
+  border-radius: 999px;
+  background: #09090b;
+  border: 1px solid #1d1f24;
+  color: var(--void-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.ly-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ly-live-dot {
+    animation: lyLivePulse 2.2s ease-in-out infinite;
+  }
+}
+
+@keyframes lyLivePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
 }
 
 .ly-cover-wordmark {
@@ -327,7 +409,7 @@ input:focus-visible {
   justify-content: center;
   gap: 0.18em;
   font-family: var(--font-sans), "Archivo", sans-serif;
-  font-size: clamp(56px, 8.2vw, 118px);
+  font-size: clamp(48px, 7.2vw, 102px);
   line-height: 0.95;
   color: var(--light-text);
 }
@@ -376,20 +458,27 @@ input:focus-visible {
 }
 
 .ly-hero-sub {
-  margin-top: 22px;
-  max-width: 54ch;
+  margin-top: 16px;
+  max-width: 58ch;
   margin-inline: auto;
-  font-size: clamp(18px, 1.45vw, 20px);
-  line-height: 1.45;
-  color: var(--void-secondary);
+  font-size: clamp(16px, 1.3vw, 18px);
+  line-height: 1.48;
+  color: #c4cbd1;
 }
 
 .ly-hero-cta {
-  margin-top: 26px;
+  margin-top: 20px;
 }
 
 .ly-hero-cta .ly-btn-cta--hero {
   padding: 13px 28px;
+}
+
+.ly-hero-cue {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #7d8790;
+  letter-spacing: 0.01em;
 }
 
 /* Centered Framed Real Terminal Screenshot + Subtle Apple Blue Halo */
@@ -398,7 +487,65 @@ input:focus-visible {
   isolation: isolate;
   width: 100%;
   max-width: 1120px;
-  margin: 40px auto 0;
+  margin: 24px auto 0;
+}
+
+.ly-hero-bezel {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 14px;
+  background: #09090b;
+  border-bottom: 1px solid #1d1f24;
+  text-align: left;
+}
+
+.ly-hero-bezel-feed {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+}
+
+.ly-bezel-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.ly-bezel-item b {
+  font-weight: 600;
+  color: var(--light-text);
+}
+
+.ly-bezel-item span {
+  color: var(--void-secondary);
+}
+
+.ly-bezel-item em {
+  font-style: normal;
+}
+
+.ly-bezel-item em.is-up {
+  color: #3fbf7f;
+}
+
+.ly-bezel-item em.is-down {
+  color: #ef6a4c;
+}
+
+.ly-hero-bezel-cta {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #2997ff;
+  white-space: nowrap;
 }
 
 .ly-hero-shot-wrap::before {
@@ -455,14 +602,27 @@ input:focus-visible {
   filter: none;
 }
 
+.ly-hero-fold-fade {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 92px;
+  background: linear-gradient(to top, #000000 0%, rgba(0, 0, 0, 0) 100%);
+  pointer-events: none;
+  z-index: 5;
+}
+
 /* =========================================================
    3. OPENING STAR-TO-YELLOW STATEMENT BEAT (#ffca1c -> #000000)
    ========================================================= */
 
 .ly-statement {
+  position: relative;
+  z-index: 46;
+  margin-top: -26svh;
+  min-height: auto;
   background: var(--star);
   color: var(--ink);
-  padding-block: clamp(72px, 11vh, 128px);
+  padding-block: clamp(64px, 9vh, 104px);
   border-bottom: 1px solid rgba(11, 12, 14, 0.16);
 }
 
@@ -478,8 +638,8 @@ input:focus-visible {
 }
 
 .ly-statement-grid {
-  margin-top: clamp(40px, 6vh, 64px);
-  padding-top: 28px;
+  margin-top: clamp(32px, 4.5vh, 48px);
+  padding-top: 24px;
   border-top: 1px solid rgba(11, 12, 14, 0.18);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -975,7 +1135,13 @@ input:focus-visible {
   .ly-cover-stage {
     position: relative;
     top: 0;
+    height: auto;
     min-height: auto;
+  }
+  .ly-statement {
+    margin-top: 0;
+    opacity: 1 !important;
+    pointer-events: auto !important;
   }
   .ly-star-canvas {
     display: none !important;
@@ -1001,6 +1167,9 @@ input:focus-visible {
 }
 
 @media (max-width: 640px) {
+  .ly-bezel-item--desk {
+    display: none;
+  }
   .ly-cap-strip,
   .ly-tx-compact {
     grid-template-columns: 1fr;
@@ -1025,6 +1194,12 @@ input:focus-visible {
   .ly-cover-stage {
     position: relative !important;
     top: 0 !important;
+    height: auto !important;
+  }
+  .ly-statement {
+    margin-top: 0 !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
   }
   .ly-star-canvas {
     display: none !important;
@@ -1032,6 +1207,8 @@ input:focus-visible {
   .ly-cover-star-wrap,
   .ly-cover-wordmark .w1,
   .ly-cover-wordmark .w2,
+  .ly-hero-status-pill,
+  .ly-hero-backdrop,
   .ly-cover-fade {
     transform: none !important;
     opacity: 1 !important;
@@ -1043,4 +1220,203 @@ input:focus-visible {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* =========================================================
+   TERMINAL TOKEN PICKER & FLOATING POPOVER
+   ========================================================= */
+
+.tm .picker {
+  position: relative;
+  flex: none;
+}
+
+.tm .picker.is-open {
+  z-index: 60;
+}
+
+.tm .picker-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-family: var(--font-sans), "Archivo", sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  cursor: pointer;
+  outline: none;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.tm.theme-night .picker-btn {
+  background: #111318;
+  border: 1px solid #232730;
+  color: #eef1f3;
+}
+
+.tm.theme-night .picker-btn:hover {
+  background: #181c24;
+  border-color: #2f3542;
+}
+
+.tm.theme-night .picker-btn.is-open,
+.tm.theme-night .picker-btn:focus-visible {
+  border: 1px solid #2997ff;
+  box-shadow: 0 0 0 2px rgba(41, 151, 255, 0.22);
+  outline: none;
+}
+
+.tm.theme-paper .picker-btn {
+  background: #e2e5e1;
+  border: 1px solid #0b0c0e;
+  color: #0b0c0e;
+}
+
+.tm.theme-paper .picker-btn:hover {
+  background: #d7dbd6;
+}
+
+.tm.theme-paper .picker-btn.is-open,
+.tm.theme-paper .picker-btn:focus-visible {
+  border: 1px solid #0071e3;
+  box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.18);
+  outline: none;
+}
+
+.tm .picker-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 248px;
+  max-height: 280px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  border-radius: 10px;
+}
+
+.tm.theme-night .picker-menu {
+  background: #09090b;
+  border: 1px solid #1d1f24;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85);
+}
+
+.tm.theme-paper .picker-menu {
+  background: #f4f5f2;
+  border: 1px solid #0b0c0e;
+  box-shadow: 0 12px 28px rgba(11, 12, 14, 0.14);
+}
+
+.tm .picker-menu li {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tm .picker-opt {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 120ms ease;
+}
+
+.tm.theme-night .picker-opt:hover {
+  background: #13161d;
+}
+
+.tm.theme-paper .picker-opt:hover {
+  background: rgba(11, 12, 14, 0.06);
+}
+
+.tm.theme-night .picker-opt[aria-selected="true"] {
+  background: rgba(0, 113, 227, 0.14);
+}
+
+.tm.theme-paper .picker-opt[aria-selected="true"] {
+  background: rgba(0, 113, 227, 0.1);
+}
+
+.tm .picker-opt-left {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tm .picker-opt-left strong {
+  font-family: var(--font-sans), "Archivo", sans-serif;
+  font-weight: 600;
+  font-size: 13.5px;
+  flex: none;
+}
+
+.tm.theme-night .picker-opt-left strong {
+  color: #eef1f3;
+}
+
+.tm.theme-paper .picker-opt-left strong {
+  color: #0b0c0e;
+}
+
+.tm .picker-opt-left small {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm.theme-night .picker-opt-left small {
+  color: #7d8790;
+}
+
+.tm.theme-paper .picker-opt-left small {
+  color: #525a60;
+}
+
+.tm .picker-opt-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.tm .picker-opt-bal {
+  font-size: 11.5px;
+}
+
+.tm.theme-night .picker-opt-bal {
+  color: #aeb6bd;
+}
+
+.tm.theme-paper .picker-opt-bal {
+  color: #525a60;
+}
+
+.tm.theme-night .picker-opt-check {
+  color: #2997ff;
+}
+
+.tm.theme-paper .picker-opt-check {
+  color: #0071e3;
 }

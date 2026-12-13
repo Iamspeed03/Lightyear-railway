@@ -4,7 +4,9 @@ export const dynamic = 'force-dynamic';
 
 type CacheEntry = { data: any[]; timestamp: number };
 const tokenCache = new Map<string, CacheEntry>();
-const CACHE_DURATION_MS = 1000;
+const inFlightTokenRequests = new Map<string, Promise<any[]>>();
+const CACHE_DURATION_MS = 10_000;
+const MAX_CACHE_ENTRIES = 128;
 
 const DEFAULT_SYMBOLS = 'BTC+ETH+SOL+DOGE+PEPE+BONK+JUP';
 
@@ -99,7 +101,7 @@ async function fetchJupiterPrices(symbols: string[]): Promise<ApiCoin[]> {
             const res = await fetch(url, {
                 headers,
                 cache: 'no-store',
-                signal: AbortSignal.timeout(8000),
+                signal: AbortSignal.timeout(4000),
             });
             if (!res.ok) {
                 console.warn('Jupiter Price API failed:', res.status, url.split('?')[0]);
@@ -132,25 +134,16 @@ async function fetchJupiterPrices(symbols: string[]): Promise<ApiCoin[]> {
     return [];
 }
 
-async function fetchSymbols(symbols: string[]): Promise<ApiCoin[]> {
-    const requested = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
-    if (!requested.length) return [];
-
+async function fetchFreeCryptoFallback(requested: string[]): Promise<ApiCoin[]> {
     const apiKey = process.env.FREECRYPTO_API_KEY || '';
-    if (!apiKey) {
-        return fetchJupiterPrices(requested);
-    }
+    if (!apiKey || !requested.length) return [];
 
     const headers = { Authorization: `Bearer ${apiKey}` };
 
-    // FreeCryptoAPI's /getData endpoint can legitimately return
-    // { status: "success", symbols: [] } for symbols it cannot resolve.
-    // /getTop is a better source for the live market snapshot because it
-    // returns ranked coins together with their live data.
     try {
         const topRes = await fetch(
             'https://api.freecryptoapi.com/v1/getTop?top=200',
-            { headers, cache: 'no-store', signal: AbortSignal.timeout(8000) }
+            { headers, cache: 'no-store', signal: AbortSignal.timeout(1200) }
         );
 
         if (topRes.ok) {
@@ -168,26 +161,18 @@ async function fetchSymbols(symbols: string[]): Promise<ApiCoin[]> {
                     .map((symbol) => bySymbol.get(symbol))
                     .filter((row): row is ApiCoin => Boolean(row));
 
-                if (matched.length) {
-                    const missing = requested.filter(
-                        (symbol) => !bySymbol.has(symbol)
-                    );
+                if (matched.length === requested.length) {
+                    return matched;
+                }
 
-                    // Only query symbols that were not present in the top-200
-                    // snapshot. This keeps normal polling to a single API call.
-                    if (!missing.length) return matched;
-
-                    console.warn(
-                        'FreeCryptoAPI /getTop did not contain all requested symbols; fetching missing symbols:',
-                        missing
-                    );
-
+                const missing = requested.filter((symbol) => !bySymbol.has(symbol));
+                if (missing.length) {
                     const individualRows = await Promise.all(
                         missing.map(async (symbol) => {
                             try {
                                 const res = await fetch(
                                     `https://api.freecryptoapi.com/v1/getData?symbol=${encodeURIComponent(symbol)}`,
-                                    { headers, cache: 'no-store', signal: AbortSignal.timeout(8000) }
+                                    { headers, cache: 'no-store', signal: AbortSignal.timeout(1200) }
                                 );
                                 if (!res.ok) return null;
                                 const data = await res.json();
@@ -199,46 +184,27 @@ async function fetchSymbols(symbols: string[]): Promise<ApiCoin[]> {
                                             String(row.symbol || '').toUpperCase() === symbol
                                     ) || rows[0] || null
                                 );
-                            } catch (error) {
-                                console.error(`FreeCryptoAPI failed for ${symbol}:`, error);
+                            } catch {
                                 return null;
                             }
                         })
                     );
 
-                    const directRows = individualRows.filter(
-                        (row): row is ApiCoin => row !== null
-                    );
-                    const foundSymbols = new Set(
-                        [...matched, ...directRows].map((row) => String(row.symbol).toUpperCase())
-                    );
-                    const stillMissing = requested.filter((symbol) => !foundSymbols.has(symbol));
-                    const jupiterRows = stillMissing.length
-                        ? await fetchJupiterPrices(stillMissing)
-                        : [];
-
-                    return [...matched, ...directRows, ...jupiterRows];
+                    const directRows = individualRows.filter((row): row is ApiCoin => row !== null);
+                    return [...matched, ...directRows];
                 }
             }
-
-            console.warn('FreeCryptoAPI /getTop returned no usable rows:', {
-                status: topRes.status,
-                data: topData,
-            });
-        } else {
-            console.warn('FreeCryptoAPI /getTop returned HTTP', topRes.status);
         }
     } catch (error) {
-        console.error('FreeCryptoAPI /getTop failed:', error);
+        console.warn('FreeCryptoAPI /getTop fallback timed out or failed:', error);
     }
 
-    // Last-resort path: query every requested symbol individually, then fill gaps via Jupiter Price v3.
     const individualRows = await Promise.all(
         requested.map(async (symbol) => {
             try {
                 const res = await fetch(
                     `https://api.freecryptoapi.com/v1/getData?symbol=${encodeURIComponent(symbol)}`,
-                    { headers, cache: 'no-store', signal: AbortSignal.timeout(8000) }
+                    { headers, cache: 'no-store', signal: AbortSignal.timeout(1200) }
                 );
                 if (!res.ok) return null;
                 const data = await res.json();
@@ -249,23 +215,61 @@ async function fetchSymbols(symbols: string[]): Promise<ApiCoin[]> {
                         (row) => String(row.symbol || '').toUpperCase() === symbol
                     ) || rows[0] || null
                 );
-            } catch (error) {
-                console.error(`FreeCryptoAPI failed for ${symbol}:`, error);
+            } catch {
                 return null;
             }
         })
     );
 
-    const directRows = individualRows.filter((row): row is ApiCoin => row !== null);
-    if (directRows.length) {
-        const foundSymbols = new Set(directRows.map((row) => String(row.symbol).toUpperCase()));
-        const stillMissing = requested.filter((symbol) => !foundSymbols.has(symbol));
-        const jupiterRows = stillMissing.length ? await fetchJupiterPrices(stillMissing) : [];
-        return [...directRows, ...jupiterRows];
+    return individualRows.filter((row): row is ApiCoin => row !== null);
+}
+
+async function fetchSymbols(symbols: string[]): Promise<ApiCoin[]> {
+    const requested = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+    if (!requested.length) return [];
+
+    // Prioritize Jupiter Price v3 for Solana mainnet tokens (sub-300ms) and only
+    // query FreeCryptoAPI with a tight timeout for symbols Jupiter does not return.
+    const jupiterSupported = requested.filter((symbol) => Boolean(mintMap[symbol]));
+    const jupiterRows = jupiterSupported.length
+        ? await fetchJupiterPrices(jupiterSupported)
+        : [];
+
+    const foundSymbols = new Set(
+        jupiterRows.map((row) => String(row.symbol || '').toUpperCase())
+    );
+    const missing = requested.filter((symbol) => !foundSymbols.has(symbol));
+
+    if (!missing.length) {
+        return jupiterRows;
     }
 
-    console.warn('FreeCryptoAPI returned no usable live prices; falling back to Jupiter Price API.');
-    return fetchJupiterPrices(requested);
+    const fallbackRows = await fetchFreeCryptoFallback(missing);
+    return [...jupiterRows, ...fallbackRows];
+}
+
+function formatTokens(rows: ApiCoin[]) {
+    return rows
+        .map((coin) => {
+            const symbol = String(coin.symbol || '').toUpperCase();
+            const price = toNumber(coin.price ?? coin.last);
+            const change = toNumber(coin.change_24h ?? coin.daily_change_percentage);
+            const high = toNumber(coin.high ?? coin.highest);
+            const low = toNumber(coin.low ?? coin.lowest);
+
+            return {
+                id: symbol.toLowerCase(),
+                symbol,
+                name: nameMap[symbol] || symbol,
+                image: imgMap[symbol] || '',
+                current_price: price,
+                price_change_24h: change,
+                high_24h: high,
+                low_24h: low,
+                source: coin.source_exchange || '',
+            };
+        })
+        .filter((token) => token.symbol && token.current_price > 0);
 }
 
 export async function GET(request: Request) {
@@ -283,55 +287,48 @@ export async function GET(request: Request) {
     if (cached && Date.now() - cached.timestamp < CACHE_DURATION_MS) {
         return NextResponse.json(
             { data: cached.data, cached: true },
-            { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+            { headers: { 'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=30' } }
         );
     }
 
     try {
-        const rows = await fetchSymbols(symbols);
+        let pending = inFlightTokenRequests.get(cacheKey);
+        if (!pending) {
+            pending = (async () => {
+                const rows = await fetchSymbols(symbols);
+                const tokens = formatTokens(rows);
+                if (tokens.length) {
+                    if (tokenCache.size >= MAX_CACHE_ENTRIES) {
+                        const now = Date.now();
+                        for (const [k, v] of tokenCache.entries()) {
+                            if (now - v.timestamp >= CACHE_DURATION_MS) tokenCache.delete(k);
+                        }
+                        if (tokenCache.size >= MAX_CACHE_ENTRIES) {
+                            const oldest = tokenCache.keys().next().value;
+                            if (oldest !== undefined) tokenCache.delete(oldest);
+                        }
+                    }
+                    tokenCache.set(cacheKey, { data: tokens, timestamp: Date.now() });
+                }
+                return tokens;
+            })().finally(() => {
+                inFlightTokenRequests.delete(cacheKey);
+            });
+            inFlightTokenRequests.set(cacheKey, pending);
+        }
 
-        if (!rows.length) {
+        const tokens = await pending;
+
+        if (!tokens.length) {
             return NextResponse.json(
                 { data: [], fallback: true, warning: 'No live token price rows available', symbols },
                 { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } }
             );
         }
 
-        const tokens = rows.map((coin) => {
-            const symbol = String(coin.symbol || '').toUpperCase();
-            // Current FreeCryptoAPI documentation uses `price`; `last` is kept
-            // as a compatibility fallback for older response shapes.
-            const price = toNumber(coin.price ?? coin.last);
-            const change = toNumber(coin.change_24h ?? coin.daily_change_percentage);
-            const high = toNumber(coin.high ?? coin.highest);
-            const low = toNumber(coin.low ?? coin.lowest);
-
-            return {
-                id: symbol.toLowerCase(),
-                symbol,
-                name: nameMap[symbol] || symbol,
-                image: imgMap[symbol] || '',
-                current_price: price,
-                price_change_24h: change,
-                high_24h: high,
-                low_24h: low,
-                source: coin.source_exchange || '',
-            };
-        }).filter((token) => token.symbol && token.current_price > 0);
-
-        if (!tokens.length) {
-            console.error('Token price feeds returned rows but no usable prices:', rows);
-            return NextResponse.json(
-                { data: [], fallback: true, warning: 'No usable token prices available' },
-                { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } }
-            );
-        }
-
-        tokenCache.set(cacheKey, { data: tokens, timestamp: Date.now() });
-
         return NextResponse.json(
             { data: tokens },
-            { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+            { headers: { 'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=30' } }
         );
     } catch (error) {
         console.error('Error fetching tokens:', error);

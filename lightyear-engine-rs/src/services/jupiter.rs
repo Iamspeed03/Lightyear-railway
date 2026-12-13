@@ -7,8 +7,9 @@ use thiserror::Error;
 
 use crate::{config::Config, error::redact_api_key, models::quote::QuoteResponse};
 
-const JUPITER_TIMEOUT: Duration = Duration::from_secs(15);
+const JUPITER_TIMEOUT: Duration = Duration::from_secs(12);
 const MAX_UPSTREAM_BODY_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PRIORITY_FEE_LAMPORTS: u64 = 1_000_000;
 
 #[derive(Debug, Error)]
 pub enum JupiterError {
@@ -67,23 +68,25 @@ async fn read_bounded_body(
     Ok(Bytes::from(buf))
 }
 
-/// Calls Jupiter Swap v1 `/quote` with `slippageBps=50`.
+/// Calls Jupiter Swap v1 `/quote` with caller-specified `slippageBps`, preserving raw JSON alongside typed metadata.
 pub async fn get_quote(
     client: &reqwest::Client,
     config: &Config,
     input_mint: &str,
     output_mint: &str,
     amount: &str,
-) -> Result<QuoteResponse, JupiterError> {
+    slippage_bps: i32,
+) -> Result<(QuoteResponse, Map<String, Value>), JupiterError> {
     let base = config.jupiter_api_url.trim_end_matches('/');
     let mut url = url::Url::parse(&format!("{base}/quote"))
         .map_err(|e| JupiterError::InvalidUrl(e.to_string()))?;
 
+    let slippage_str = slippage_bps.to_string();
     url.query_pairs_mut()
         .append_pair("inputMint", input_mint)
         .append_pair("outputMint", output_mint)
         .append_pair("amount", amount)
-        .append_pair("slippageBps", "50");
+        .append_pair("slippageBps", &slippage_str);
 
     let req = apply_jupiter_headers(client.get(url).timeout(JUPITER_TIMEOUT), config);
     let resp = req
@@ -101,16 +104,21 @@ pub async fn get_quote(
         });
     }
 
-    serde_json::from_slice::<QuoteResponse>(&body).map_err(|e| JupiterError::Decode(e.to_string()))
+    let raw_map: Map<String, Value> =
+        serde_json::from_slice(&body).map_err(|e| JupiterError::Decode(e.to_string()))?;
+    let parsed: QuoteResponse = serde_json::from_value(Value::Object(raw_map.clone()))
+        .map_err(|e| JupiterError::Decode(e.to_string()))?;
+
+    Ok((parsed, raw_map))
 }
 
-/// Forwards the quote to Jupiter Swap v1 `/swap` and returns the raw JSON bytes verbatim.
+/// Forwards exact `quoteResponse` to Jupiter Swap v1 `/swap` with dynamic CU & capped priority fee.
 pub async fn build_swap_transaction(
     client: &reqwest::Client,
     config: &Config,
     user_wallet: &str,
     quote_response: &Map<String, Value>,
-) -> Result<Bytes, JupiterError> {
+) -> Result<Value, JupiterError> {
     let base = config.jupiter_api_url.trim_end_matches('/');
     let url = format!("{base}/swap");
 
@@ -118,6 +126,13 @@ pub async fn build_swap_transaction(
         "quoteResponse": quote_response,
         "userPublicKey": user_wallet,
         "wrapAndUnwrapSol": true,
+        "dynamicComputeUnitLimit": true,
+        "prioritizationFeeLamports": {
+            "priorityLevelWithMaxLamports": {
+                "maxLamports": MAX_PRIORITY_FEE_LAMPORTS,
+                "priorityLevel": "high"
+            }
+        }
     });
 
     let req = apply_jupiter_headers(
@@ -144,7 +159,7 @@ pub async fn build_swap_transaction(
         });
     }
 
-    Ok(body)
+    serde_json::from_slice::<Value>(&body).map_err(|e| JupiterError::Decode(e.to_string()))
 }
 
 #[cfg(test)]
@@ -167,18 +182,27 @@ mod tests {
                             "inAmount": params.get("amount").cloned().unwrap_or_default(),
                             "outputMint": params.get("outputMint").cloned().unwrap_or_default(),
                             "outAmount": "5953582",
-                            "swapMode": "ExactIn"
+                            "otherAmountThreshold": "5923814",
+                            "swapMode": "ExactIn",
+                            "slippageBps": params.get("slippageBps").and_then(|v| v.parse::<i32>().ok()).unwrap_or(50),
+                            "contextSlot": 312849104
                         }))
                     },
                 ),
             )
             .route(
                 "/swap",
-                post(|| async {
+                post(|Json(body): Json<Value>| async move {
+                    assert_eq!(body["wrapAndUnwrapSol"], Value::Bool(true));
+                    assert_eq!(body["dynamicComputeUnitLimit"], Value::Bool(true));
+                    assert_eq!(
+                        body["prioritizationFeeLamports"]["priorityLevelWithMaxLamports"]["maxLamports"],
+                        json!(MAX_PRIORITY_FEE_LAMPORTS)
+                    );
                     (
                         StatusCode::OK,
                         [(header::CONTENT_TYPE, "application/json")],
-                        r#"{"swapTransaction":"BASE64_UNSIGNED_TX"}"#,
+                        r#"{"swapTransaction":"BASE64_UNSIGNED_TX","lastValidBlockHeight":312849300}"#,
                     )
                 }),
             );
@@ -198,7 +222,7 @@ mod tests {
         let cfg = Config {
             listen_addr: "0.0.0.0:8080".to_string(),
             database_url: "postgres://postgres:postgres@localhost:5432/lightyear".to_string(),
-            allowed_origins: parse_allowed_origins("", ""),
+            allowed_origins: parse_allowed_origins("", "", ""),
             jupiter_api_url: base_url,
             jupiter_api_key: None,
             helius_api_key: None,
@@ -206,23 +230,19 @@ mod tests {
             admin_secret: None,
         };
 
-        let quote = get_quote(&client, &cfg, "SOL", "USDC", "100000000")
+        let (quote, raw) = get_quote(&client, &cfg, "SOL", "USDC", "100000000", 100)
             .await
             .unwrap();
         assert_eq!(quote.out_amount, "5953582");
+        assert_eq!(quote.slippage_bps, 100);
+        assert_eq!(raw.get("contextSlot"), Some(&json!(312849104)));
 
-        let mut quote_map = Map::new();
-        quote_map.insert(
-            "outAmount".to_string(),
-            Value::String("5953582".to_string()),
-        );
-        let swap_bytes = build_swap_transaction(&client, &cfg, "Wallet111", &quote_map)
+        let swap_json = build_swap_transaction(&client, &cfg, "Wallet111", &raw)
             .await
             .unwrap();
-        assert!(
-            std::str::from_utf8(&swap_bytes)
-                .unwrap()
-                .contains("BASE64_UNSIGNED_TX")
+        assert_eq!(
+            swap_json["swapTransaction"],
+            Value::String("BASE64_UNSIGNED_TX".to_string())
         );
     }
 }

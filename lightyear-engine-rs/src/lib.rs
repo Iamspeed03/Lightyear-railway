@@ -27,6 +27,7 @@ use axum::{
 };
 use tower_http::{
     catch_panic::CatchPanicLayer,
+    compression::CompressionLayer,
     cors::{AllowOrigin, CorsLayer},
     timeout::TimeoutLayer,
     trace::TraceLayer,
@@ -54,6 +55,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             "/admin/kyc/approve",
             post(handlers::users::handle_approve_kyc),
         )
+        .route("/balances", get(handlers::balances::handle_get_balances))
         .route("/quote", get(handlers::quote::handle_get_quote))
         .route(
             "/transactions",
@@ -70,6 +72,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/health", get(handlers::health::handle_health))
         .nest("/api", api_router)
+        .layer(CompressionLayer::new())
         .layer(CatchPanicLayer::new())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -160,6 +163,7 @@ pub(crate) mod tests {
         let origins = parse_allowed_origins(
             "https://cockpit.up.railway.app,https://custom.lightyear.app",
             "",
+            "",
         );
         let app = build_router(test_state(origins));
 
@@ -176,13 +180,14 @@ pub(crate) mod tests {
             .unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         let body = res.into_body().collect().await.unwrap().to_bytes();
-        assert_eq!(
-            std::str::from_utf8(&body).unwrap(),
-            handlers::health::HEALTH_MESSAGE
-        );
+        let health_json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(health_json["message"], handlers::health::HEALTH_MESSAGE);
 
         for origin in [
             "http://localhost:3000",
+            "http://localhost:3005",
+            "http://127.0.0.1:3005",
+            "https://lightyear.up.railway.app",
             "https://cockpit.up.railway.app",
             "https://custom.lightyear.app",
         ] {

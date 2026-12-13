@@ -16,10 +16,12 @@ use crate::{
     models::transaction::{RecordTransactionRequest, Transaction},
     repository::{self, RepoError},
     services::helius::{self, HeliusError},
+    services::tax::TDS_TAX_RATE_LABEL,
     state::AppState,
 };
 
-const POLLER_MAX_ATTEMPTS: usize = 20;
+const POLLER_MAX_ATTEMPTS: usize = 22;
+const POLLER_FRONTLOAD_MS: [u64; 4] = [750, 1000, 1500, 2000];
 const POLLER_INTERVAL: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Deserialize)]
@@ -39,9 +41,14 @@ fn spawn_confirmation_poller(state: Arc<AppState>, signature: String) {
     let tracker = state.task_tracker.clone();
     tracker.spawn(async move {
         for attempt in 0..POLLER_MAX_ATTEMPTS {
+            let wait = POLLER_FRONTLOAD_MS
+                .get(attempt)
+                .copied()
+                .map(Duration::from_millis)
+                .unwrap_or(POLLER_INTERVAL);
             tokio::select! {
                 () = shutdown_token.cancelled() => return,
-                () = tokio::time::sleep(POLLER_INTERVAL) => {}
+                () = tokio::time::sleep(wait) => {}
             }
 
             if shutdown_token.is_cancelled() {
@@ -100,7 +107,7 @@ fn spawn_confirmation_poller(state: Arc<AppState>, signature: String) {
     });
 }
 
-/// `POST /api/transactions` — validates fields, inserts `PENDING` row (`201`), maps duplicate to `409`, spawns poller.
+/// `POST /api/transactions` — idempotently persists swap receipt to PostgreSQL (`201`) and polls RPC confirmation.
 pub async fn handle_record_transaction(
     State(state): State<Arc<AppState>>,
     AppJson(req): AppJson<RecordTransactionRequest>,
@@ -141,17 +148,45 @@ pub async fn handle_record_transaction(
         ));
     }
 
-    let user = repository::get_user_by_wallet(&state.db, user_wallet)
-        .await
-        .map_err(|err| match err {
-            RepoError::NotFound => {
-                AppError::NotFound(format!("User not found for wallet: {user_wallet}"))
-            }
-            other => {
-                tracing::error!(error = %other, "handle_record_transaction get_user_by_wallet failed");
-                AppError::Internal("Failed to look up user".to_string())
-            }
-        })?;
+    let out_amount = req
+        .out_amount
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    if let Some(out_amt) = out_amount {
+        let valid_out = Decimal::from_str_exact(out_amt)
+            .ok()
+            .is_some_and(|d| !d.is_sign_negative());
+        if !valid_out {
+            return Err(AppError::BadRequest(
+                "out_amount must be a valid non-negative number".to_string(),
+            ));
+        }
+    }
+
+    let route_summary = req
+        .route_summary
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(|s| &s[..s.len().min(250)]);
+
+    let user = match repository::get_user_by_wallet(&state.db, user_wallet).await {
+        Ok(u) => u,
+        Err(RepoError::NotFound) => {
+            let synthetic_id = format!("wallet:{user_wallet}");
+            repository::create_user(&state.db, &synthetic_id, user_wallet, false)
+                .await
+                .map_err(|err| {
+                    tracing::error!(error = %err, "auto-create user failed in record_transaction");
+                    AppError::Internal("Failed to link wallet user".to_string())
+                })?
+        }
+        Err(other) => {
+            tracing::error!(error = %other, "handle_record_transaction get_user_by_wallet failed");
+            return Err(AppError::Internal("Failed to look up user".to_string()));
+        }
+    };
 
     let tx = repository::create_transaction(
         &state.db,
@@ -160,25 +195,30 @@ pub async fn handle_record_transaction(
         input_token,
         output_token,
         amount,
+        out_amount,
+        route_summary,
         tds_deducted,
     )
     .await
-    .map_err(|err| match err {
-        RepoError::Duplicate => {
-            AppError::Conflict("Transaction signature already recorded".to_string())
-        }
-        other => {
-            tracing::error!(error = %other, "handle_record_transaction create_transaction failed");
-            AppError::Internal("Failed to record transaction".to_string())
-        }
+    .map_err(|err| {
+        tracing::error!(error = %err, "handle_record_transaction create_transaction failed");
+        AppError::Internal("Failed to record transaction".to_string())
     })?;
 
-    spawn_confirmation_poller(Arc::clone(&state), tx.tx_signature.clone());
+    state.balance_cache.invalidate(user_wallet);
+
+    if tx.status != "SUCCESS" {
+        spawn_confirmation_poller(Arc::clone(&state), tx.tx_signature.clone());
+    }
 
     Ok((
         StatusCode::CREATED,
         Json(RecordTransactionResponse {
-            status: "pending",
+            status: if tx.status == "SUCCESS" {
+                "confirmed"
+            } else {
+                "pending"
+            },
             id: tx.id,
             tx_signature: tx.tx_signature,
         }),
@@ -190,15 +230,14 @@ pub async fn handle_get_transactions(
     State(state): State<Arc<AppState>>,
     Query(query): Query<WalletQuery>,
 ) -> Result<impl IntoResponse, AppError> {
-    let wallet = query.wallet.unwrap_or_default();
-    let wallet = wallet.trim();
+    let wallet = query.wallet.unwrap_or_default().trim().to_string();
     if wallet.is_empty() {
         return Err(AppError::BadRequest(
             "wallet parameter required".to_string(),
         ));
     }
 
-    let user = match repository::get_user_by_wallet(&state.db, wallet).await {
+    let user = match repository::get_user_by_wallet(&state.db, &wallet).await {
         Ok(u) => u,
         Err(RepoError::NotFound) => return Ok((StatusCode::OK, Json(Vec::<Transaction>::new()))),
         Err(other) => {
@@ -217,28 +256,55 @@ pub async fn handle_get_transactions(
     Ok((StatusCode::OK, Json(txs)))
 }
 
-/// `GET /api/transactions/{id}/tds-cert?wallet=...` — stub JSON matching Go engine contract.
+/// `GET /api/transactions/{id}/tds-cert?wallet=...` — returns verified execution receipt and 1% TDS summary.
 pub async fn handle_get_tds_certificate(
+    State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Query(query): Query<WalletQuery>,
 ) -> Result<impl IntoResponse, AppError> {
-    let tx_id = id.trim();
-    let wallet = query.wallet.unwrap_or_default();
-    let wallet = wallet.trim();
+    let tx_id_str = id.trim();
+    let wallet = query.wallet.unwrap_or_default().trim().to_string();
 
-    if tx_id.is_empty() || wallet.is_empty() {
+    if tx_id_str.is_empty() || wallet.is_empty() {
         return Err(AppError::BadRequest(
             "id and wallet are required".to_string(),
         ));
     }
 
+    let tx_id = tx_id_str
+        .parse::<i32>()
+        .map_err(|_| AppError::BadRequest("id must be an integer transaction id".to_string()))?;
+
+    let tx = repository::get_transaction_by_id_for_wallet(&state.db, tx_id, &wallet)
+        .await
+        .map_err(|err| match err {
+            RepoError::NotFound => AppError::NotFound(
+                "Transaction receipt not found for this wallet".to_string(),
+            ),
+            other => {
+                tracing::error!(error = %other, "handle_get_tds_certificate failed");
+                AppError::Internal("Failed to load TDS receipt".to_string())
+            }
+        })?;
+
     Ok((
         StatusCode::OK,
         Json(json!({
-            "status": "stub",
-            "message": "TDS certificate generation coming in next batch",
-            "tx_id": tx_id,
+            "receipt_version": "1.0",
+            "tx_id": tx.id,
             "wallet": wallet,
+            "tx_signature": tx.tx_signature,
+            "input_token": tx.input_token,
+            "output_token": tx.output_token,
+            "amount_paid": tx.amount,
+            "amount_received": tx.out_amount,
+            "route_summary": tx.route_summary,
+            "tds_estimate": tx.tds_deducted,
+            "tax_rate": TDS_TAX_RATE_LABEL,
+            "status": tx.status,
+            "executed_at": tx.created_at,
+            "solscan_url": format!("https://solscan.io/tx/{}", tx.tx_signature),
+            "disclosure": "Lightyear is non-custodial and does not withhold taxes on-chain. This receipt provides an informational 1% VDA TDS estimate for user compliance records."
         })),
     ))
 }
@@ -251,34 +317,24 @@ mod tests {
         body::Body,
         http::{Method, Request},
     };
-    use http_body_util::BodyExt;
     use tower::ServiceExt;
 
     #[tokio::test]
     async fn test_get_tds_certificate_and_validation() {
         let app = build_router(test_state_with_config(None));
 
-        let res = app
+        let res_bad_id = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method(Method::GET)
-                    .uri("/api/transactions/42/tds-cert?wallet=Wallet111")
+                    .uri("/api/transactions/notanint/tds-cert?wallet=Wallet111")
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(res.status(), StatusCode::OK);
-        let body = res.into_body().collect().await.unwrap().to_bytes();
-        let val: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(val["status"], "stub");
-        assert_eq!(
-            val["message"],
-            "TDS certificate generation coming in next batch"
-        );
-        assert_eq!(val["tx_id"], "42");
-        assert_eq!(val["wallet"], "Wallet111");
+        assert_eq!(res_bad_id.status(), StatusCode::BAD_REQUEST);
 
         let res_missing_wallet = app
             .clone()

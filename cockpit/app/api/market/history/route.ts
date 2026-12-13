@@ -3,6 +3,12 @@ import { NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 
 const API_KEY = process.env.FREECRYPTO_API_KEY || '';
+const HISTORY_CACHE_TTL_MS = 45_000;
+const MAX_HISTORY_ENTRIES = 64;
+
+type HistoryCacheEntry = { data: any[]; source: string; timestamp: number };
+const historyCache = new Map<string, HistoryCacheEntry>();
+const inFlightHistory = new Map<string, Promise<{ data: any[]; source: string }>>();
 
 type Timeframe = '1H' | '4H' | '1D' | '1W';
 
@@ -68,7 +74,11 @@ async function fetchFreeCrypto(symbol: string, config: HistoryConfig) {
 
   for (const url of urls) {
     try {
-      const res = await fetch(url, { headers, cache: 'no-store' });
+      const res = await fetch(url, {
+        headers,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(1200),
+      });
       if (!res.ok) continue;
       const payload = await res.json();
       const rows = normalizeFreeCryptoRows(payload);
@@ -88,7 +98,10 @@ async function fetchBinance(symbol: string, config: HistoryConfig) {
   const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${config.interval}&limit=${config.bars}`;
 
   try {
-    const res = await fetch(url, { cache: 'no-store' });
+    const res = await fetch(url, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
     if (!res.ok) return [];
     const payload = await res.json();
     if (!Array.isArray(payload)) return [];
@@ -120,23 +133,60 @@ export async function GET(request: Request) {
     );
   }
 
-  let data = await fetchFreeCrypto(symbol, config);
-  let source = 'FreeCryptoAPI';
-
-  if (!data.length) {
-    data = await fetchBinance(symbol, config);
-    source = 'Binance Spot';
+  const cacheKey = `${symbol}:${timeframe}`;
+  const cached = historyCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < HISTORY_CACHE_TTL_MS) {
+    return NextResponse.json(
+      { symbol, timeframe, source: cached.source, data: cached.data, cached: true },
+      { headers: { 'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=90' } }
+    );
   }
+
+  let pending = inFlightHistory.get(cacheKey);
+  if (!pending) {
+    pending = (async () => {
+      // Prioritize Binance Spot klines (~200-400ms) instead of blocking >1s on
+      // unprivileged/slow FreeCrypto historical endpoints.
+      let data = await fetchBinance(symbol, config);
+      let source = 'Binance Spot';
+
+      if (!data.length) {
+        data = await fetchFreeCrypto(symbol, config);
+        source = 'FreeCryptoAPI';
+      }
+
+      if (data.length) {
+        if (historyCache.size >= MAX_HISTORY_ENTRIES) {
+          const now = Date.now();
+          for (const [k, v] of historyCache.entries()) {
+            if (now - v.timestamp >= HISTORY_CACHE_TTL_MS) historyCache.delete(k);
+          }
+          if (historyCache.size >= MAX_HISTORY_ENTRIES) {
+            const oldest = historyCache.keys().next().value;
+            if (oldest !== undefined) historyCache.delete(oldest);
+          }
+        }
+        historyCache.set(cacheKey, { data, source, timestamp: Date.now() });
+      }
+
+      return { data, source };
+    })().finally(() => {
+      inFlightHistory.delete(cacheKey);
+    });
+    inFlightHistory.set(cacheKey, pending);
+  }
+
+  const { data, source } = await pending;
 
   if (!data.length) {
     return NextResponse.json(
       { error: `No historical data available for ${symbol}`, data: [] },
-      { status: 502 }
+      { status: 502, headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   }
 
   return NextResponse.json(
     { symbol, timeframe, source, data },
-    { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    { headers: { 'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=90' } }
   );
 }
