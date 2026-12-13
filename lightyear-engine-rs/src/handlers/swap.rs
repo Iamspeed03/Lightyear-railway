@@ -36,6 +36,7 @@ pub async fn handle_execute_swap(
         &state.config,
         user_wallet,
         quote_response,
+        req.max_priority_lamports,
     )
     .await
     .map_err(|err| {

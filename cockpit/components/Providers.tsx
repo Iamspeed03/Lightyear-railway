@@ -115,7 +115,7 @@ function PrivyConfigProvider({ children }: { children: React.ReactNode }) {
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <ThemeProvider attribute="data-theme" defaultTheme="light" enableSystem={false}>
+    <ThemeProvider attribute="data-theme" defaultTheme="dark" enableSystem={false}>
       <PrivyConfigProvider>{children}</PrivyConfigProvider>
     </ThemeProvider>
   );

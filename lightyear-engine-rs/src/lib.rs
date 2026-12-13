@@ -23,7 +23,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     http::{HeaderName, HeaderValue, Method, StatusCode, header},
-    routing::{get, post},
+    routing::{delete, get, patch, post},
 };
 use tower_http::{
     catch_panic::CatchPanicLayer,
@@ -57,6 +57,50 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/balances", get(handlers::balances::handle_get_balances))
         .route("/quote", get(handlers::quote::handle_get_quote))
+        .route("/pulse", get(handlers::pulse::handle_get_pulse))
+        .route("/tokens/search", get(handlers::pulse::handle_search_tokens))
+        .route(
+            "/tokens/{mint}/overview",
+            get(handlers::token_analytics::handle_token_overview),
+        )
+        .route(
+            "/tokens/{mint}/audit",
+            get(handlers::token_analytics::handle_token_audit),
+        )
+        .route(
+            "/tokens/{mint}/ohlcv",
+            get(handlers::token_analytics::handle_token_ohlcv),
+        )
+        .route(
+            "/tokens/{mint}/trades",
+            get(handlers::token_analytics::handle_token_trades),
+        )
+        .route(
+            "/watchlist",
+            get(handlers::user_prefs::handle_get_watchlist)
+                .post(handlers::user_prefs::handle_add_watchlist),
+        )
+        .route(
+            "/watchlist/{mint}",
+            delete(handlers::user_prefs::handle_remove_watchlist),
+        )
+        .route(
+            "/presets",
+            get(handlers::user_prefs::handle_get_presets)
+                .put(handlers::user_prefs::handle_upsert_preset),
+        )
+        .route(
+            "/orders",
+            get(handlers::orders::handle_list_orders)
+                .post(handlers::orders::handle_create_order),
+        )
+        .route(
+            "/orders/{id}",
+            patch(handlers::orders::handle_patch_order)
+                .delete(handlers::orders::handle_delete_order),
+        )
+        .route("/portfolio", get(handlers::portfolio::handle_get_portfolio))
+        .route("/status", get(handlers::status::handle_get_status))
         .route(
             "/transactions",
             post(handlers::transactions::handle_record_transaction)
@@ -101,6 +145,7 @@ fn build_cors_layer(allowed_origins: &[String]) -> CorsLayer {
             Method::GET,
             Method::POST,
             Method::PUT,
+            Method::PATCH,
             Method::DELETE,
             Method::OPTIONS,
         ])
@@ -235,5 +280,68 @@ pub(crate) mod tests {
                 .get("Access-Control-Allow-Origin")
                 .is_none()
         );
+    }
+
+    #[tokio::test]
+    async fn test_new_routes_validation_and_patch_cors() {
+        let origins = parse_allowed_origins("", "", "");
+        let app = build_router(test_state(origins));
+
+        let patch_pre = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/api/orders/abc")
+                    .header("Origin", "http://localhost:3000")
+                    .header("Access-Control-Request-Method", "PATCH")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(patch_pre.status(), StatusCode::OK);
+        assert_eq!(
+            patch_pre
+                .headers()
+                .get("Access-Control-Allow-Methods")
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|m| m.contains("PATCH")),
+            true
+        );
+
+        let presets_default = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/presets")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(presets_default.status(), StatusCode::OK);
+
+        for uri in [
+            "/api/tokens/not-a-mint/audit",
+            "/api/tokens/not-a-mint/overview",
+            "/api/watchlist?wallet=bad",
+            "/api/orders?wallet=bad",
+            "/api/portfolio?wallet=bad",
+        ] {
+            let res = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::BAD_REQUEST, "uri={uri}");
+        }
     }
 }

@@ -21,9 +21,10 @@ use crate::{
 pub struct BalancesQuery {
     pub wallet: Option<String>,
     pub refresh: Option<bool>,
+    pub mint: Option<String>,
 }
 
-/// `GET /api/balances?wallet=...` — returns native SOL + SPL balances across supported mints using concurrent RPC & 6s TTL cache.
+/// `GET /api/balances?wallet=...&mint=...` — returns native SOL + SPL/Token-2022 balances using concurrent RPC & 6s TTL cache.
 pub async fn handle_get_balances(
     State(state): State<Arc<AppState>>,
     Query(query): Query<BalancesQuery>,
@@ -35,19 +36,36 @@ pub async fn handle_get_balances(
         ));
     }
 
+    let extra_mint = query
+        .mint
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty() && is_valid_solana_pubkey(m))
+        .map(str::to_string);
+
+    let cache_key = match &extra_mint {
+        Some(m) => format!("{wallet}:{m}"),
+        None => wallet.clone(),
+    };
+
     let force_refresh = query.refresh.unwrap_or(false);
-    if !force_refresh && let Some(cached) = state.balance_cache.get(&wallet) {
+    if !force_refresh && let Some(cached) = state.balance_cache.get(&cache_key) {
         return Ok((StatusCode::OK, Json(cached)));
     }
 
-    let balances = helius::get_wallet_balances(&state.http_client, &state.config, &wallet)
-        .await
-        .map_err(|err| {
-            tracing::error!(wallet = %wallet, error = %err, "handle_get_balances RPC error");
-            AppError::BadGateway("Failed to fetch Solana balances".to_string())
-        })?;
+    let balances = helius::get_wallet_balances(
+        &state.http_client,
+        &state.config,
+        &wallet,
+        extra_mint.as_deref(),
+    )
+    .await
+    .map_err(|err| {
+        tracing::error!(wallet = %wallet, error = %err, "handle_get_balances RPC error");
+        AppError::BadGateway("Failed to fetch Solana balances".to_string())
+    })?;
 
-    state.balance_cache.insert(wallet, balances.clone());
+    state.balance_cache.insert(cache_key, balances.clone());
 
     Ok((StatusCode::OK, Json(balances)))
 }

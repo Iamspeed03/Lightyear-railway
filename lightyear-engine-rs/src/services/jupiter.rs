@@ -9,7 +9,15 @@ use crate::{config::Config, error::redact_api_key, models::quote::QuoteResponse}
 
 const JUPITER_TIMEOUT: Duration = Duration::from_secs(12);
 const MAX_UPSTREAM_BODY_BYTES: usize = 4 * 1024 * 1024;
-const MAX_PRIORITY_FEE_LAMPORTS: u64 = 1_000_000;
+const DEFAULT_PRIORITY_FEE_LAMPORTS: u64 = 1_000_000;
+const MIN_PRIORITY_FEE_LAMPORTS: u64 = 50_000;
+const MAX_PRIORITY_FEE_LAMPORTS: u64 = 10_000_000;
+
+pub fn clamp_priority_lamports(requested: Option<u64>) -> u64 {
+    requested
+        .unwrap_or(DEFAULT_PRIORITY_FEE_LAMPORTS)
+        .clamp(MIN_PRIORITY_FEE_LAMPORTS, MAX_PRIORITY_FEE_LAMPORTS)
+}
 
 #[derive(Debug, Error)]
 pub enum JupiterError {
@@ -112,15 +120,17 @@ pub async fn get_quote(
     Ok((parsed, raw_map))
 }
 
-/// Forwards exact `quoteResponse` to Jupiter Swap v1 `/swap` with dynamic CU & capped priority fee.
+/// Forwards exact `quoteResponse` to Jupiter Swap v1 `/swap` with dynamic CU & clamped priority fee.
 pub async fn build_swap_transaction(
     client: &reqwest::Client,
     config: &Config,
     user_wallet: &str,
     quote_response: &Map<String, Value>,
+    max_priority_lamports: Option<u64>,
 ) -> Result<Value, JupiterError> {
     let base = config.jupiter_api_url.trim_end_matches('/');
     let url = format!("{base}/swap");
+    let capped_lamports = clamp_priority_lamports(max_priority_lamports);
 
     let payload = json!({
         "quoteResponse": quote_response,
@@ -129,7 +139,7 @@ pub async fn build_swap_transaction(
         "dynamicComputeUnitLimit": true,
         "prioritizationFeeLamports": {
             "priorityLevelWithMaxLamports": {
-                "maxLamports": MAX_PRIORITY_FEE_LAMPORTS,
+                "maxLamports": capped_lamports,
                 "priorityLevel": "high"
             }
         }
@@ -197,7 +207,7 @@ mod tests {
                     assert_eq!(body["dynamicComputeUnitLimit"], Value::Bool(true));
                     assert_eq!(
                         body["prioritizationFeeLamports"]["priorityLevelWithMaxLamports"]["maxLamports"],
-                        json!(MAX_PRIORITY_FEE_LAMPORTS)
+                        json!(DEFAULT_PRIORITY_FEE_LAMPORTS)
                     );
                     (
                         StatusCode::OK,
@@ -237,12 +247,16 @@ mod tests {
         assert_eq!(quote.slippage_bps, 100);
         assert_eq!(raw.get("contextSlot"), Some(&json!(312849104)));
 
-        let swap_json = build_swap_transaction(&client, &cfg, "Wallet111", &raw)
+        let swap_json = build_swap_transaction(&client, &cfg, "Wallet111", &raw, None)
             .await
             .unwrap();
         assert_eq!(
             swap_json["swapTransaction"],
             Value::String("BASE64_UNSIGNED_TX".to_string())
         );
+        assert_eq!(clamp_priority_lamports(None), DEFAULT_PRIORITY_FEE_LAMPORTS);
+        assert_eq!(clamp_priority_lamports(Some(1_000)), MIN_PRIORITY_FEE_LAMPORTS);
+        assert_eq!(clamp_priority_lamports(Some(2_000_000)), 2_000_000);
+        assert_eq!(clamp_priority_lamports(Some(50_000_000)), MAX_PRIORITY_FEE_LAMPORTS);
     }
 }

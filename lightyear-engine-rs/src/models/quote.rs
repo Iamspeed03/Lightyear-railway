@@ -82,6 +82,8 @@ pub struct LocalSwapRequest {
     pub user_public_key: String,
     #[serde(default)]
     pub quote_response: Option<Map<String, Value>>,
+    #[serde(default)]
+    pub max_priority_lamports: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]

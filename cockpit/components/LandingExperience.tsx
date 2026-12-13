@@ -12,6 +12,13 @@ type BezelToken = {
   change24h: number;
 };
 
+type MarketCardMeta = {
+  symbol: string;
+  name: string;
+  mint: string;
+  category: "Majors" | "Solana DeFi" | "Ecosystem";
+};
+
 const DEFAULT_BEZEL_TOKENS: BezelToken[] = [
   { symbol: "SOL", price: 58.18, change24h: 0.56 },
   { symbol: "ETH", price: 1491.8, change24h: 2.25 },
@@ -19,119 +26,146 @@ const DEFAULT_BEZEL_TOKENS: BezelToken[] = [
   { symbol: "WBTC", price: 48580.85, change24h: 2.21 },
 ];
 
+const CURATED_MARKETS: MarketCardMeta[] = [
+  { symbol: "SOL", name: "Solana", mint: "So11111111111111111111111111111111111111112", category: "Majors" },
+  { symbol: "USDC", name: "USD Coin", mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", category: "Majors" },
+  { symbol: "USDT", name: "Tether USD", mint: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", category: "Majors" },
+  { symbol: "ETH", name: "Wrapped Ether", mint: "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs", category: "Majors" },
+  { symbol: "WBTC", name: "Wrapped Bitcoin", mint: "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh", category: "Majors" },
+  { symbol: "JUP", name: "Jupiter", mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", category: "Solana DeFi" },
+  { symbol: "JTO", name: "Jito", mint: "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL", category: "Solana DeFi" },
+  { symbol: "RAY", name: "Raydium", mint: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", category: "Solana DeFi" },
+  { symbol: "PYTH", name: "Pyth Network", mint: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3", category: "Solana DeFi" },
+  { symbol: "BONK", name: "Bonk", mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", category: "Ecosystem" },
+  { symbol: "WIF", name: "dogwifhat", mint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", category: "Ecosystem" },
+  { symbol: "RENDER", name: "Render", mint: "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof", category: "Ecosystem" },
+];
+
 function formatBezelPrice(sym: string, price: number): string {
   if (!Number.isFinite(price) || price <= 0) return "—";
-  const digits = sym === "JUP" ? 4 : price >= 1000 ? 0 : 2;
+  const digits = sym === "BONK" ? 6 : sym === "JUP" || sym === "PYTH" ? 4 : price >= 1000 ? 0 : 2;
   return `$${price.toLocaleString("en-US", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   })}`;
 }
 
-const STATEMENT_PROMISES = [
+const STATEMENT_METRICS = [
+  { label: "Rust Engine", value: "Sub-150ms quote & v0 tx builder" },
+  { label: "Non-Custodial", value: "Signed directly in your Solana wallet" },
+  { label: "0% Beta Fee", value: "Zero Lightyear markup · ≤ 0.001 SOL priority cap" },
+  { label: "1% TDS Ready", value: "Gross on-chain settlement · exportable receipts" },
+] as const;
+
+const ANATOMY_TABS = [
   {
-    num: "01",
-    title: "Your keys stay yours",
-    body: "Non-custodial wallet signing; Lightyear never holds custody.",
+    id: 0,
+    tag: "01 · Split-Route Pricing",
+    title: "Simultaneous multi-pool execution",
+    body: "Routing across Meteora DLMM, Orca Whirlpools, Raydium, and Jupiter simultaneously captures tighter spreads and lower price impact than any single pool.",
   },
   {
-    num: "02",
-    title: "Every number is cited",
-    body: "Live Solana block, pool split, and minimum received shown before you sign.",
+    id: 1,
+    tag: "02 · Pre-Sign v0 Verification",
+    title: "Independent transaction byte inspection",
+    body: "Before Phantom or Privy prompts you, both our Rust engine and your browser decode the unsigned Solana v0 transaction to lock feePayer, instruction count, slippage floor, and priority fee cap.",
   },
   {
-    num: "03",
-    title: "Built for verifiable execution",
-    body: "0% beta fee with downloadable on-chain receipts and 1% TDS certificates.",
+    id: 2,
+    tag: "03 · On-Chain Receipts & 1% TDS Ledger",
+    title: "Gross settlement with exportable tax records",
+    body: "100% of swap output settles directly to your wallet. Lightyear records confirmed signatures with an informational 1% TDS calculation ready for CSV and PDF certificate exports.",
   },
 ] as const;
 
-const FEATURES = [
-  {
-    num: "01",
-    title: "Split-route execution",
-    body: "Automatically splits orders across Meteora DLMM, Orca, and Solana pools for lower impact.",
+const SPLIT_SIZES = {
+  "100": {
+    label: "$100",
+    singleOut: "1.7204 SOL",
+    singleImpact: "0.08%",
+    splitOut: "1.7239 SOL",
+    splitImpact: "0.01%",
+    savings: "+0.20% saved",
   },
-  {
-    num: "02",
-    title: "Block-cited quotes",
-    body: "Every price and minimum received links directly to its on-chain source.",
+  "1000": {
+    label: "$1,000",
+    singleOut: "17.1680 SOL",
+    singleImpact: "0.24%",
+    splitOut: "17.2340 SOL",
+    splitImpact: "0.04%",
+    savings: "+0.38% saved",
   },
-  {
-    num: "03",
-    title: "Zero-custody signing",
-    body: "Review exact balances and sign every transaction inside your own wallet.",
+  "10000": {
+    label: "$10,000",
+    singleOut: "169.9200 SOL",
+    singleImpact: "1.18%",
+    splitOut: "171.9450 SOL",
+    splitImpact: "0.14%",
+    savings: "+1.19% saved",
   },
-  {
-    num: "04",
-    title: "0% beta fee · 1% TDS ready",
-    body: "No Lightyear platform fee during beta, plus instant CSV & TDS receipt exports.",
-  },
+} as const;
+
+const PRESIGN_CHECKS = [
+  { label: "VersionedTransaction v0", detail: "Compiled message decoded client-side before wallet prompt" },
+  { label: "feePayer === Connected Wallet", detail: "Rejects any payload whose signer key mismatches your session" },
+  { label: "otherAmountThreshold locked on-chain", detail: "Slippage floor enforced inside signed swap instructions" },
+  { label: "Dynamic auto · capped ≤ 0.001 SOL", detail: "P1 preset caps priority lamports against fee spikes" },
+  { label: "0 approvals · 100% wallet-signed", detail: "No token spending allowances left lingering after execution" },
 ] as const;
 
-const SAFETY_CHECKS = [
+const COMPARISON_ROWS = [
   {
-    title: "Verified payer",
-    detail: "First account key matches the wallet you authenticated by signature.",
+    metric: "Custody",
+    lightyear: "100% self-custody (wallet signed)",
+    singleDex: "Self-custody",
+    cex: "Custodial exchange wallet",
   },
   {
-    title: "Fresh blockhash",
-    detail: "Locked to the quote blockhash so stale or replayed orders fail cleanly.",
+    metric: "Liquidity Routing",
+    lightyear: "Split across Meteora, Orca, Raydium & Jupiter",
+    singleDex: "Single DEX pools only",
+    cex: "Internal orderbook",
   },
   {
-    title: "Strict program allowlist",
-    detail: "Verifies the transaction targets Jupiter v6 routing without hidden swaps.",
+    metric: "Platform Fee",
+    lightyear: "0% beta fee · ≤ 0.001 SOL priority cap",
+    singleDex: "0%–0.25% frontend fee",
+    cex: "0.10%–0.60% taker fee + withdrawal fee",
   },
   {
-    title: "Exact signature match",
-    detail: "Validates signed message bytes before broadcasting and tracks confirmation.",
+    metric: "Pre-Sign Proof",
+    lightyear: "Rust + client v0 verify + slot & minimum out cited",
+    singleDex: "Basic quote estimate",
+    cex: "Opaque fill execution",
   },
-] as const;
-
-const TX_PARTS = [
-  { name: "Signatures", size: "64B each", hit: true },
-  { name: "Header", size: "3B", hit: false },
-  { name: "Account keys", size: "32B each", hit: false },
-  { name: "Recent blockhash", size: "32B", hit: false },
-  { name: "Instructions", size: "program · data", hit: true },
-  { name: "Lookup tables", size: "v0 only", hit: false },
-] as const;
-
-const QUICK_TOKENS = [
-  "SOL",
-  "USDC",
-  "USDT",
-  "JUP",
-  "ETH",
-  "WBTC",
-  "BONK",
-  "WIF",
-  "JTO",
-  "PYTH",
-  "RAY",
-  "RENDER",
+  {
+    metric: "Tax / 1% TDS Records",
+    lightyear: "Automatic Solscan receipts + CSV & TDS certificates",
+    singleDex: "Manual explorer lookup",
+    cex: "Delayed periodic statements",
+  },
 ] as const;
 
 const FAQS = [
   {
-    q: "What is Lightyear?",
-    a: "Lightyear is a non-custodial Solana trading terminal and split-routing aggregator built for verifiable execution. Every quote cites its on-chain pool split, block source, and minimum received before your wallet prompts you to sign.",
+    q: "Does Lightyear ever hold custody of my tokens or private keys?",
+    a: "Never. Every swap constructs an unsigned Solana VersionedTransaction in Rust, verifies that your connected wallet is the exact feePayer, and prompts Phantom, Solflare, Backpack, or your Privy wallet to sign client-side.",
   },
   {
-    q: "Does Lightyear ever hold my funds?",
-    a: "No. Lightyear never takes custody of your private keys or tokens. Orders execute directly from your connected Solana wallet through verified Jupiter v6 swap instructions, and Lightyear validates the signed transaction bytes before broadcast.",
+    q: "Why does split-route execution beat swapping on a single DEX?",
+    a: "Large or volatile orders move a single liquidity pool along its price curve. Lightyear queries Jupiter Metis routing across Meteora DLMM, Orca Whirlpools, Raydium CLMM, and other Solana venues simultaneously to capture shallower combined slippage.",
   },
   {
-    q: "Which pools and tokens can I trade?",
-    a: "You can swap across 12 curated Solana mainnet markets—SOL, USDC, USDT, JUP, ETH, WBTC, BONK, WIF, JTO, PYTH, RAY, and RENDER—routed across Meteora DLMM, Orca, Raydium, and other Solana liquidity pools.",
+    q: "How does gross settlement interact with 1% TDS tracking?",
+    a: "Lightyear is non-custodial and never withholds tokens on-chain—100% of swap output settles directly to your wallet. We log each confirmed signature alongside an informational 1% TDS estimate so Indian and global traders can export audit-ready CSVs and certificates from Receipts.",
   },
   {
-    q: "What are the fees?",
-    a: "Lightyear charges a 0% platform fee during public beta. You only pay standard Solana network transaction fees and underlying DEX liquidity pool fees, both itemized transparently on every quote.",
+    q: "What are Lightyear's fees and priority-fee caps?",
+    a: "Lightyear charges 0% platform fee during public beta. You pay only underlying DEX pool fees and Solana network fees, protected by P1/P2/P3 execution presets (default P1 caps priority fees at ≤ 0.001 SOL).",
   },
   {
-    q: "How do 1% TDS receipts work?",
-    a: "Every swap records an informational 1% TDS estimate alongside pre- and post-trade wallet balances from the confirmed Solana transaction. You can inspect past executions and export receipts or TDS certificates from Execution History.",
+    q: "Which Solana wallets are supported?",
+    a: "You can connect Phantom, Solflare, Backpack, and any Solana Wallet Standard wallet, or create a non-custodial embedded Solana wallet cleanly via Privy.",
   },
 ] as const;
 
@@ -149,15 +183,19 @@ export function LandingExperience() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [inStarBeat, setInStarBeat] = useState(false);
-  const [rawOpen, setRawOpen] = useState(false);
+  const [anatomyTab, setAnatomyTab] = useState<0 | 1 | 2>(0);
+  const [splitSize, setSplitSize] = useState<"100" | "1000" | "10000">("1000");
+  const [marketCategory, setMarketCategory] = useState<"All" | "Majors" | "Solana DeFi" | "Ecosystem">("All");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [bezelTokens, setBezelTokens] = useState<BezelToken[]>(DEFAULT_BEZEL_TOKENS);
+  const [marketPrices, setMarketPrices] = useState<Record<string, BezelToken>>({});
 
   useEffect(() => {
     const controller = new AbortController();
-    const fetchBezel = async () => {
+    const fetchMarketFeed = async () => {
       try {
-        const res = await fetch("/api/tokens?symbols=SOL%2BETH%2BJUP%2BWBTC", {
+        const syms = CURATED_MARKETS.map((m) => m.symbol).join("+");
+        const res = await fetch(`/api/tokens?symbols=${encodeURIComponent(syms)}`, {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -171,7 +209,7 @@ export function LandingExperience() {
               ? payload
               : [];
 
-        const bySym = new Map<string, BezelToken>();
+        const bySym: Record<string, BezelToken> = {};
         for (const item of rows) {
           const sym = String(item?.symbol ?? item?.ticker ?? "")
             .replace(/@.*$/, "")
@@ -181,21 +219,22 @@ export function LandingExperience() {
             item?.price_change_24h ?? item?.daily_change_percentage ?? item?.change_24h ?? 0
           );
           if (sym && Number.isFinite(price) && price > 0) {
-            bySym.set(sym, {
+            bySym[sym] = {
               symbol: sym,
               price,
               change24h: Number.isFinite(change24h) ? change24h : 0,
-            });
+            };
           }
         }
-        if (bySym.size > 0) {
-          setBezelTokens((prev) => prev.map((t) => bySym.get(t.symbol) ?? t));
+        if (Object.keys(bySym).length > 0) {
+          setMarketPrices(bySym);
+          setBezelTokens((prev) => prev.map((t) => bySym[t.symbol] ?? t));
         }
       } catch {
         // Keep clean fallback prices if offline
       }
     };
-    void fetchBezel();
+    void fetchMarketFeed();
     return () => controller.abort();
   }, []);
 
@@ -508,13 +547,16 @@ export function LandingExperience() {
         <section id="statement" ref={statementRef} className="ly-statement">
           <div className="ly-wrap">
             <p className="ly-statement-pull serif">“Show the source, or show nothing.”</p>
+            <p className="ly-statement-sub">
+              Every swap quote cites its Solana slot, liquidity split, and minimum received before
+              your wallet ever opens.
+            </p>
 
-            <div className="ly-statement-grid">
-              {STATEMENT_PROMISES.map((p) => (
-                <div key={p.num} className="ly-statement-cell">
-                  <span className="ly-statement-num mono tabular">{p.num}</span>
-                  <h3>{p.title}</h3>
-                  <p>{p.body}</p>
+            <div className="ly-statement-bar">
+              {STATEMENT_METRICS.map((item) => (
+                <div key={item.label} className="ly-statement-metric">
+                  <span className="ly-statement-num mono">{item.label}</span>
+                  <span className="ly-statement-val">{item.value}</span>
                 </div>
               ))}
             </div>
@@ -522,260 +564,289 @@ export function LandingExperience() {
         </section>
 
         {/* =======================================================
-            3. CONCISE CAPABILITIES & MARKETS (#features, #execution, #markets)
+            3. INTERACTIVE ANATOMY OF A LIGHTYEAR SWAP (#features)
            ======================================================= */}
         <section id="features" className="ly-sec-tight">
           <div className="ly-wrap">
-            <div className="ly-cap-strip" aria-label="Core capabilities">
-              {FEATURES.map((f) => (
-                <div key={f.num} className="ly-cap-cell">
-                  <span className="ly-cap-num tabular">{f.num}</span>
-                  <h2 className="ly-cap-title">{f.title}</h2>
-                  <p className="ly-cap-desc">{f.body}</p>
-                </div>
-              ))}
+            <div className="ly-sec-head">
+              <span className="ly-kick ly-kick--blue mono">Anatomy of a swap</span>
+              <h2>How Lightyear executes</h2>
+              <p>See what happens between typing an amount and signing on-chain.</p>
             </div>
-          </div>
-        </section>
 
-        <section id="execution" className="ly-sec-tight">
-          <div className="ly-wrap">
-            <div className="ly-exec-grid">
-              {/* Left Card: Split Routing */}
-              <div className="ly-exec-card">
-                <div className="ly-exec-head">
-                  <span className="ly-kick ly-kick--blue mono">Split routing</span>
-                  <h2>One order, split across pools.</h2>
-                  <p>
-                    Orders divide across liquidity venues to reduce price impact, with each leg
-                    named before you sign.
-                  </p>
-                </div>
-
-                <div className="ly-exec-dia">
-                  <svg
-                    className="ly-dia-svg ly-dia-h"
-                    viewBox="0 0 900 320"
-                    role="img"
-                    aria-label="Example split route: 10.00 SOL splits 70 percent through Meteora DLMM and 30 percent through Orca to receive 1,409.46 USDC"
-                  >
-                    <path
-                      d="M110 160 C270 160 300 76 450 76 S630 160 790 160"
-                      fill="none"
-                      stroke="#1d1f24"
-                      strokeWidth="10"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      className="ly-route-pulse"
-                      d="M110 160 C270 160 300 76 450 76 S630 160 790 160"
-                      fill="none"
-                      stroke="#2997ff"
-                      strokeWidth="3.5"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M110 160 C270 160 300 244 450 244 S630 160 790 160"
-                      fill="none"
-                      stroke="#1d1f24"
-                      strokeWidth="6"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      className="ly-route-pulse"
-                      d="M110 160 C270 160 300 244 450 244 S630 160 790 160"
-                      fill="none"
-                      stroke="#aeb6bd"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    />
-                    <circle cx="110" cy="160" r="56" fill="#050507" stroke="#2c3038" strokeWidth="1.5" />
-                    <text x="110" y="156" fill="#eef1f3" textAnchor="middle" fontSize="22" fontWeight="700">
-                      10.00
-                    </text>
-                    <text x="110" y="178" fill="#aeb6bd" textAnchor="middle" fontSize="13">
-                      SOL
-                    </text>
-
-                    <circle cx="790" cy="160" r="56" fill="#0071e3" />
-                    <text x="790" y="156" fill="#ffffff" textAnchor="middle" fontSize="19" fontWeight="700">
-                      1,409.46
-                    </text>
-                    <text x="790" y="178" fill="#eef1f3" textAnchor="middle" fontSize="13" fontWeight="600">
-                      USDC
-                    </text>
-
-                    <rect
-                      x="345"
-                      y="50"
-                      width="210"
-                      height="52"
-                      rx="26"
-                      fill="#050507"
-                      stroke="#2997ff"
-                      strokeWidth="1.5"
-                    />
-                    <text x="450" y="81" textAnchor="middle" fontSize="15" fill="#eef1f3">
-                      Meteora DLMM · 70%
-                    </text>
-
-                    <rect
-                      x="375"
-                      y="218"
-                      width="150"
-                      height="52"
-                      rx="26"
-                      fill="#050507"
-                      stroke="#1d1f24"
-                      strokeWidth="1.5"
-                    />
-                    <text x="450" y="249" textAnchor="middle" fontSize="15" fill="#eef1f3">
-                      Orca · 30%
-                    </text>
-                  </svg>
-
-                  <svg
-                    className="ly-dia-svg ly-dia-v"
-                    viewBox="0 0 420 420"
-                    role="img"
-                    aria-label="Example split route: 10.00 SOL splits 70 percent through Meteora DLMM and 30 percent through Orca to receive 1,409.46 USDC"
-                  >
-                    <path
-                      className="ly-route-pulse"
-                      d="M210 92 C210 156 112 164 112 210 S210 264 210 328"
-                      fill="none"
-                      stroke="#2997ff"
-                      strokeWidth="4"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      className="ly-route-pulse"
-                      d="M210 92 C210 156 308 164 308 210 S210 264 210 328"
-                      fill="none"
-                      stroke="#aeb6bd"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-                    <circle cx="210" cy="62" r="44" fill="#050507" stroke="#2c3038" strokeWidth="1.5" />
-                    <text x="210" y="60" fill="#eef1f3" textAnchor="middle" fontSize="17" fontWeight="700">
-                      10.00
-                    </text>
-                    <text x="210" y="78" fill="#aeb6bd" textAnchor="middle" fontSize="12">
-                      SOL
-                    </text>
-                    <rect
-                      x="24"
-                      y="186"
-                      width="176"
-                      height="46"
-                      rx="23"
-                      fill="#050507"
-                      stroke="#2997ff"
-                      strokeWidth="1.5"
-                    />
-                    <text x="112" y="214" textAnchor="middle" fontSize="13.5" fill="#eef1f3">
-                      Meteora · 70%
-                    </text>
-                    <rect
-                      x="228"
-                      y="186"
-                      width="160"
-                      height="46"
-                      rx="23"
-                      fill="#050507"
-                      stroke="#1d1f24"
-                      strokeWidth="1.5"
-                    />
-                    <text x="308" y="214" textAnchor="middle" fontSize="13.5" fill="#eef1f3">
-                      Orca · 30%
-                    </text>
-                    <circle cx="210" cy="358" r="46" fill="#0071e3" />
-                    <text x="210" y="355" fill="#ffffff" textAnchor="middle" fontSize="16" fontWeight="700">
-                      1,409.46
-                    </text>
-                    <text x="210" y="374" fill="#eef1f3" textAnchor="middle" fontSize="12" fontWeight="600">
-                      USDC
-                    </text>
-                  </svg>
-                </div>
-
-                <p className="ly-exec-foot mono tabular">
-                  Example quote · Jupiter Metis routePlan · Valid 30s
-                </p>
+            <div className="ly-anatomy-grid">
+              <div className="ly-anatomy-tabs" role="tablist" aria-label="Execution steps">
+                {ANATOMY_TABS.map((tab) => {
+                  const active = anatomyTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`ly-anatomy-tab ${active ? "is-active" : ""}`}
+                      onClick={() => setAnatomyTab(tab.id as 0 | 1 | 2)}
+                    >
+                      <span className="ly-anatomy-tab-tag mono">{tab.tag}</span>
+                      <h3>{tab.title}</h3>
+                      <p>{tab.body}</p>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Right Card: Pre-Sign Safety Checks */}
-              <div className="ly-exec-card">
-                <div className="ly-exec-head">
-                  <span className="ly-kick ly-kick--star mono">Pre-sign checks</span>
-                  <h2>Verified before broadcast.</h2>
-                  <p>
-                    Every transaction of up to <span className="tabular">1,232 bytes</span> passes
-                    four deterministic checks before reaching Solana.
-                  </p>
-                </div>
-
-                <ul className="ly-check-list">
-                  {SAFETY_CHECKS.map((item) => (
-                    <li key={item.title} className="ly-check-item">
-                      <span className="ly-check-mark" aria-hidden="true">
-                        ✓
-                      </span>
+              <div className="ly-anatomy-inspector tabular" role="tabpanel">
+                {anatomyTab === 0 && (
+                  <div className="ly-insp-body">
+                    <div className="ly-insp-top">
                       <div>
-                        <h3>{item.title}</h3>
-                        <p>{item.detail}</p>
+                        <span className="ly-insp-kicker mono">USDC → SOL · Live Route Simulator</span>
+                        <p className="ly-insp-note">
+                          Illustrative split comparison · live quotes inside <code>/terminal</code>
+                        </p>
                       </div>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="ly-raw-wrap">
-                  <button
-                    type="button"
-                    className="ly-raw-btn"
-                    aria-expanded={rawOpen}
-                    onClick={() => setRawOpen((v) => !v)}
-                  >
-                    <span>Inspect 1,232-byte tx structure</span>
-                    <span>{rawOpen ? "Hide −" : "Expand +"}</span>
-                  </button>
-
-                  {rawOpen && (
-                    <div className="ly-raw-panel">
-                      <div className="ly-tx-compact">
-                        {TX_PARTS.map((part) => (
-                          <div
-                            key={part.name}
-                            className={`ly-blk ${part.hit ? "hit" : ""}`}
+                      <div className="ly-size-pills" role="group" aria-label="Order size">
+                        {(["100", "1000", "10000"] as const).map((sz) => (
+                          <button
+                            key={sz}
+                            type="button"
+                            className={`ly-size-pill mono ${splitSize === sz ? "is-active" : ""}`}
+                            onClick={() => setSplitSize(sz)}
                           >
-                            <b>{part.name}</b>
-                            <span className="tabular">{part.size}</span>
-                          </div>
+                            {SPLIT_SIZES[sz].label}
+                          </button>
                         ))}
                       </div>
                     </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
 
-        <section id="markets" className="ly-sec-tight">
-          <div className="ly-wrap ly-markets-wrap">
-            <h2 className="ly-markets-title">Trade 12 Solana markets</h2>
-            <div className="ly-markets-row">
-              {QUICK_TOKENS.map((sym) => (
-                <Link key={sym} href={`/terminal?token=${sym}`} className="ly-tok-pill">
-                  {sym}
-                </Link>
-              ))}
+                    <div className="ly-compare-cards">
+                      <div className="ly-route-box">
+                        <span className="ly-route-box-label mono">Single Pool</span>
+                        <div className="ly-route-box-out">{SPLIT_SIZES[splitSize].singleOut}</div>
+                        <span className="ly-route-box-sub mono">
+                          Est. impact {SPLIT_SIZES[splitSize].singleImpact}
+                        </span>
+                      </div>
+                      <div className="ly-route-box is-best">
+                        <div className="ly-route-box-row">
+                          <span className="ly-route-box-label mono">Lightyear Split Route</span>
+                          <span className="ly-save-badge mono">{SPLIT_SIZES[splitSize].savings}</span>
+                        </div>
+                        <div className="ly-route-box-out">{SPLIT_SIZES[splitSize].splitOut}</div>
+                        <span className="ly-route-box-sub mono">
+                          Est. impact {SPLIT_SIZES[splitSize].splitImpact}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="ly-split-bars">
+                      <div className="ly-split-row">
+                        <div className="ly-split-meta mono">
+                          <span>Meteora DLMM</span>
+                          <span>68%</span>
+                        </div>
+                        <div className="ly-split-track">
+                          <span className="ly-split-fill is-blue" style={{ width: "68%" }} />
+                        </div>
+                      </div>
+                      <div className="ly-split-row">
+                        <div className="ly-split-meta mono">
+                          <span>Orca Whirlpool</span>
+                          <span>32%</span>
+                        </div>
+                        <div className="ly-split-track">
+                          <span className="ly-split-fill is-light" style={{ width: "32%" }} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="ly-insp-foot mono">
+                      <span>Slot #480,931,512</span>
+                      <span>0% Lightyear fee</span>
+                    </div>
+                  </div>
+                )}
+
+                {anatomyTab === 1 && (
+                  <div className="ly-insp-body">
+                    <div className="ly-insp-top">
+                      <div>
+                        <span className="ly-insp-kicker mono">Pre-Sign v0 Inspector</span>
+                        <p className="ly-insp-note">
+                          Every unsigned base64 wire payload is verified twice before wallet signing.
+                        </p>
+                      </div>
+                    </div>
+
+                    <ul className="ly-pass-list">
+                      {PRESIGN_CHECKS.map((chk) => (
+                        <li key={chk.label} className="ly-pass-item">
+                          <span className="ly-pass-badge mono">PASS</span>
+                          <div>
+                            <strong>{chk.label}</strong>
+                            <p>{chk.detail}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="ly-insp-foot mono">
+                      <span>Max tx size: 1,232 bytes</span>
+                      <span>Non-custodial wallet sign</span>
+                    </div>
+                  </div>
+                )}
+
+                {anatomyTab === 2 && (
+                  <div className="ly-insp-body">
+                    <div className="ly-insp-top">
+                      <div>
+                        <span className="ly-insp-kicker mono">Execution Receipt & 1% TDS Ledger</span>
+                        <p className="ly-insp-note">
+                          Confirmed swaps auto-log to PostgreSQL with exportable receipts.
+                        </p>
+                      </div>
+                      <span className="ly-pass-badge mono">Solscan Verified</span>
+                    </div>
+
+                    <div className="ly-receipt-box">
+                      <div className="ly-receipt-row">
+                        <span>Pair</span>
+                        <strong className="mono">100.00 USDC → 1.7239 SOL</strong>
+                      </div>
+                      <div className="ly-receipt-row">
+                        <span>Gross Settled On-Chain</span>
+                        <strong className="mono">1.7239 SOL (100% to wallet)</strong>
+                      </div>
+                      <div className="ly-receipt-row">
+                        <span>1% TDS Estimate (Informational)</span>
+                        <strong className="mono">0.017239 SOL</strong>
+                      </div>
+                      <div className="ly-receipt-row">
+                        <span>Route Summary</span>
+                        <strong className="mono">Meteora DLMM 68% + Orca 32%</strong>
+                      </div>
+                      <div className="ly-receipt-row">
+                        <span>Signature</span>
+                        <strong className="mono">5xKp…9mQw (Confirmed)</strong>
+                      </div>
+                    </div>
+
+                    <div className="ly-insp-foot mono">
+                      <span>CSV & TDS certificates</span>
+                      <Link href="/terminal/history" className="ly-insp-link">
+                        Open Receipts ledger →
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </section>
 
         {/* =======================================================
-            4. COMPACT ACCORDION FAQ (#faq, Pitch Black #000000)
+            4. COMPARISON MATRIX (#execution)
+           ======================================================= */}
+        <section id="execution" className="ly-sec-tight">
+          <div className="ly-wrap">
+            <div className="ly-sec-head">
+              <span className="ly-kick ly-kick--star mono">Comparison</span>
+              <h2>Why traders use Lightyear</h2>
+            </div>
+
+            <div className="ly-cmp-wrap">
+              <table className="ly-cmp-table">
+                <thead>
+                  <tr>
+                    <th>Dimension</th>
+                    <th className="is-ly">Lightyear</th>
+                    <th>Single-DEX UI</th>
+                    <th>Centralized Exchange</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.metric}>
+                      <td className="ly-cmp-dim">{row.metric}</td>
+                      <td className="is-ly">{row.lightyear}</td>
+                      <td>{row.singleDex}</td>
+                      <td>{row.cex}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        {/* =======================================================
+            5. LIVE 12-TOKEN MARKETS GATEWAY (#markets)
+           ======================================================= */}
+        <section id="markets" className="ly-sec-tight">
+          <div className="ly-wrap">
+            <div className="ly-mkt-head">
+              <div>
+                <span className="ly-kick ly-kick--blue mono">Solana Mainnet</span>
+                <h2>Trade 12 core markets or scan live Pulse pairs</h2>
+              </div>
+              <Link href="/terminal/pulse" className="ly-pulse-link mono">
+                Open Pulse Scanner →
+              </Link>
+            </div>
+
+            <div className="ly-mkt-filters" role="group" aria-label="Filter markets">
+              {(["All", "Majors", "Solana DeFi", "Ecosystem"] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`ly-mkt-filter mono ${marketCategory === cat ? "is-active" : ""}`}
+                  onClick={() => setMarketCategory(cat)}
+                >
+                  {cat === "All" ? "All (12)" : cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="ly-mkt-grid">
+              {CURATED_MARKETS.filter(
+                (m) => marketCategory === "All" || m.category === marketCategory
+              ).map((tok) => {
+                const liveInfo = marketPrices[tok.symbol];
+                const up = (liveInfo?.change24h ?? 0) >= 0;
+                return (
+                  <Link
+                    key={tok.mint}
+                    href={`/terminal/${tok.mint}`}
+                    className="ly-mkt-card"
+                  >
+                    <div className="ly-mkt-card-top">
+                      <div>
+                        <strong>{tok.symbol}</strong>
+                        <span>{tok.name}</span>
+                      </div>
+                      <span className="ly-mkt-trade mono">Trade →</span>
+                    </div>
+                    <div className="ly-mkt-card-bot tabular">
+                      <span className="ly-mkt-price mono">
+                        {liveInfo ? formatBezelPrice(tok.symbol, liveInfo.price) : tok.symbol === "USDC" || tok.symbol === "USDT" ? "$1.00" : "Live quote"}
+                      </span>
+                      {liveInfo && (
+                        <span className={`ly-mkt-chg mono ${up ? "is-up" : "is-down"}`}>
+                          {up ? "+" : ""}
+                          {liveInfo.change24h.toFixed(2)}%
+                        </span>
+                      )}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* =======================================================
+            6. HIGH-SIGNAL FAQ & CLOSING CTA (#faq & #footer)
            ======================================================= */}
         <section id="faq" className="ly-sec-tight">
           <div className="ly-wrap">
@@ -811,9 +882,18 @@ export function LandingExperience() {
             </div>
           </div>
         </section>
+
+        <section className="ly-closing-band">
+          <div className="ly-wrap ly-closing-inner">
+            <h2 className="ly-closing-headline">Ready to inspect every route before you sign?</h2>
+            <Link href="/terminal" className="ly-btn-cta ly-btn-cta--hero">
+              Start trading →
+            </Link>
+          </div>
+        </section>
       </main>
 
-      <SiteFooter showClosingBand />
+      <SiteFooter showClosingBand={false} />
     </div>
   );
 }

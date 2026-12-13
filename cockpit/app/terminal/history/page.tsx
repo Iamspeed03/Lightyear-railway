@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, ExternalLink, Moon, RefreshCw, Sun } from "lucide-react";
+import { Download, ExternalLink, RefreshCw } from "lucide-react";
 import { useWalletBridge } from "../../../components/Providers";
+import { useTerminal } from "../../../components/TerminalContext";
 import { ENGINE_URL } from "../../../lib/engine";
 
 type ReceiptTx = {
@@ -21,20 +21,13 @@ type ReceiptTx = {
 };
 
 export default function TerminalHistoryPage() {
-  const { authenticated, login, logout, wallets } = useWalletBridge();
+  const { authenticated, login, wallets } = useWalletBridge();
   const wallet = wallets[0];
-  const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const { isNight } = useTerminal();
 
   const [txs, setTxs] = useState<ReceiptTx[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const isNight = mounted && resolvedTheme === "dark";
 
   const loadReceipts = useCallback(async () => {
     if (!authenticated || !wallet?.address) {
@@ -407,51 +400,6 @@ export default function TerminalHistoryPage() {
           }
         }
       `}</style>
-
-      <header className="hist-top">
-        <div className="hist-left">
-          <Link href="/" className="hist-brand" aria-label="Lightyear home">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={isNight ? "/brand/logo.svg" : "/brand/logo-ink.svg"}
-              alt=""
-              width={30}
-              height={30}
-            />
-            <span>Lightyear</span>
-          </Link>
-          <nav className="hist-links" aria-label="Terminal navigation">
-            <Link href="/terminal">Terminal</Link>
-            <Link href="/terminal/history" className="on">
-              Receipts
-            </Link>
-            <Link href="/">Overview</Link>
-          </nav>
-        </div>
-
-        <div className="hist-tools">
-          <button
-            type="button"
-            className="tool-btn icon"
-            aria-label={isNight ? "Switch to paper theme" : "Switch to night theme"}
-            onClick={() => setTheme(isNight ? "light" : "dark")}
-          >
-            {isNight ? <Sun size={15} /> : <Moon size={15} />}
-          </button>
-
-          {authenticated ? (
-            <button type="button" className="tool-btn" onClick={logout}>
-              {wallet?.address
-                ? `${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}`
-                : "Wallet"}
-            </button>
-          ) : (
-            <button type="button" className="cta-pill" onClick={login}>
-              Connect Wallet
-            </button>
-          )}
-        </div>
-      </header>
 
       <div className="wrap">
         <div className="head">

@@ -205,7 +205,8 @@ pub async fn handle_record_transaction(
         AppError::Internal("Failed to record transaction".to_string())
     })?;
 
-    state.balance_cache.invalidate(user_wallet);
+    state.balance_cache.invalidate_prefix(user_wallet);
+    state.portfolio_cache.invalidate(user_wallet);
 
     if tx.status != "SUCCESS" {
         spawn_confirmation_poller(Arc::clone(&state), tx.tx_signature.clone());

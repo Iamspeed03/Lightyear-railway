@@ -1,8 +1,14 @@
 pub mod balances;
 pub mod health;
+pub mod orders;
+pub mod portfolio;
+pub mod pulse;
 pub mod quote;
+pub mod status;
 pub mod swap;
+pub mod token_analytics;
 pub mod transactions;
+pub mod user_prefs;
 pub mod users;
 
 use axum::{

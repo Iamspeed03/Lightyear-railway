@@ -11,6 +11,7 @@ use crate::{config::Config, error::redact_api_key};
 const HELIUS_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HELIUS_BODY_BYTES: usize = 2 * 1024 * 1024;
 const SPL_TOKEN_PROGRAM_ID: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const SPL_TOKEN_2022_PROGRAM_ID: &str = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const FALLBACK_MAINNET_RPC: &str = "https://api.mainnet-beta.solana.com";
 
 pub const SUPPORTED_MINTS: &[(&str, &str, u8)] = &[
@@ -126,6 +127,67 @@ struct SplTokenInfo {
 #[derive(Debug, Deserialize)]
 struct SplTokenAmount {
     amount: Option<String>,
+    decimals: Option<u8>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenOnchainInfo {
+    pub mint: String,
+    pub decimals: u8,
+    pub supply_raw: String,
+    pub supply_ui: f64,
+    pub mint_authority: Option<String>,
+    pub freeze_authority: Option<String>,
+    pub mint_authority_revoked: bool,
+    pub freeze_authority_revoked: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct HolderEntry {
+    pub address: String,
+    pub ui_amount: f64,
+    pub pct_of_supply: f64,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenAuditResponse {
+    pub mint: String,
+    pub decimals: u8,
+    pub supply_ui: f64,
+    pub mint_authority_revoked: bool,
+    pub freeze_authority_revoked: bool,
+    pub top10_holders_pct: Option<f64>,
+    pub largest_holder_pct: Option<f64>,
+    pub holder_distribution_risk: String,
+    pub holders: Vec<HolderEntry>,
+    pub safety_status: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct AccountInfoEnvelope {
+    value: Option<AccountInfoValue>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AccountInfoValue {
+    data: Option<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LargestAccountsEnvelope {
+    value: Vec<LargestAccountEntry>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LargestAccountEntry {
+    address: String,
+    ui_amount: Option<f64>,
+    amount: Option<String>,
+    decimals: Option<u8>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -235,11 +297,12 @@ pub async fn get_signature_status(
     Ok(entry.confirmation_status == "confirmed" || entry.confirmation_status == "finalized")
 }
 
-/// Queries native SOL balance (`getBalance`) and SPL token balances (`getTokenAccountsByOwner`), summing multi-account mints.
+/// Queries native SOL balance (`getBalance`) and SPL + Token-2022 balances concurrently, summing multi-account mints.
 pub async fn get_wallet_balances(
     client: &reqwest::Client,
     config: &Config,
     wallet: &str,
+    extra_mint: Option<&str>,
 ) -> Result<WalletBalancesResponse, HeliusError> {
     let rpc_url = config
         .resolve_solana_rpc_url()
@@ -263,37 +326,67 @@ pub async fn get_wallet_balances(
         ],
     });
 
-    let (sol_res, spl_res) = tokio::try_join!(
-        post_rpc::<NativeBalanceResult>(client, &rpc_url, &sol_payload),
-        post_rpc::<TokenAccountsResult>(client, &rpc_url, &spl_payload)
-    )?;
+    let spl22_payload = json!({
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "getTokenAccountsByOwner",
+        "params": [
+            wallet,
+            { "programId": SPL_TOKEN_2022_PROGRAM_ID },
+            { "encoding": "jsonParsed", "commitment": "confirmed" }
+        ],
+    });
 
-    let mut mint_totals: HashMap<String, u128> = HashMap::new();
-    for item in spl_res.value {
-        let Some(info) = item.account.data.parsed.and_then(|p| p.info) else {
-            continue;
-        };
-        let Some(mint) = info.mint else {
-            continue;
-        };
-        let Some(amount_str) = info.token_amount.and_then(|t| t.amount) else {
-            continue;
-        };
-        if let Ok(parsed_amt) = amount_str.trim().parse::<u128>() {
-            let entry = mint_totals.entry(mint).or_insert(0);
-            *entry = entry.saturating_add(parsed_amt);
+    let (sol_res, spl_res, spl22_res) = tokio::join!(
+        post_rpc::<NativeBalanceResult>(client, &rpc_url, &sol_payload),
+        post_rpc::<TokenAccountsResult>(client, &rpc_url, &spl_payload),
+        post_rpc::<TokenAccountsResult>(client, &rpc_url, &spl22_payload)
+    );
+
+    let sol_res = sol_res?;
+    let spl_res = spl_res?;
+
+    let mut mint_totals: HashMap<String, (u128, u8)> = HashMap::new();
+    let mut absorb_accounts = |items: Vec<TokenAccountItem>| {
+        for item in items {
+            let Some(info) = item.account.data.parsed.and_then(|p| p.info) else {
+                continue;
+            };
+            let Some(mint) = info.mint else {
+                continue;
+            };
+            let Some(tok_amt) = info.token_amount else {
+                continue;
+            };
+            let decimals = tok_amt.decimals.unwrap_or(6);
+            let Some(amount_str) = tok_amt.amount else {
+                continue;
+            };
+            if let Ok(parsed_amt) = amount_str.trim().parse::<u128>() {
+                let entry = mint_totals.entry(mint).or_insert((0, decimals));
+                entry.0 = entry.0.saturating_add(parsed_amt);
+                entry.1 = decimals;
+            }
         }
+    };
+
+    absorb_accounts(spl_res.value);
+    if let Ok(extra) = spl22_res {
+        absorb_accounts(extra.value);
     }
 
     let sol_mint = "So11111111111111111111111111111111111111112";
-    let mut balances: HashMap<String, String> = HashMap::with_capacity(SUPPORTED_MINTS.len());
-    let mut tokens: Vec<TokenBalanceEntry> = Vec::with_capacity(SUPPORTED_MINTS.len());
+    let mut balances: HashMap<String, String> = HashMap::with_capacity(SUPPORTED_MINTS.len() + 8);
+    let mut tokens: Vec<TokenBalanceEntry> = Vec::with_capacity(SUPPORTED_MINTS.len() + 8);
+    let mut seen_mints: std::collections::HashSet<String> =
+        std::collections::HashSet::with_capacity(SUPPORTED_MINTS.len() + 8);
 
     for &(symbol, mint, decimals) in SUPPORTED_MINTS {
+        seen_mints.insert(mint.to_string());
         let raw_amount = if mint == sol_mint {
             sol_res.value.to_string()
         } else {
-            mint_totals.get(mint).copied().unwrap_or(0).to_string()
+            mint_totals.get(mint).map(|x| x.0).unwrap_or(0).to_string()
         };
         balances.insert(mint.to_string(), raw_amount.clone());
         tokens.push(TokenBalanceEntry {
@@ -304,12 +397,233 @@ pub async fn get_wallet_balances(
         });
     }
 
+    // Include any non-zero arbitrary SPL / Token-2022 balances held by the wallet
+    for (mint, (amt, decimals)) in &mint_totals {
+        if *amt == 0 || seen_mints.contains(mint) {
+            continue;
+        }
+        seen_mints.insert(mint.clone());
+        let raw_amount = amt.to_string();
+        balances.insert(mint.clone(), raw_amount.clone());
+        tokens.push(TokenBalanceEntry {
+            symbol: String::new(),
+            mint: mint.clone(),
+            decimals: *decimals,
+            raw_amount,
+        });
+    }
+
+    // If caller requested an explicit Pulse mint not currently held, resolve its live RPC decimals
+    if let Some(mint) = extra_mint.map(str::trim).filter(|m| !m.is_empty())
+        && !seen_mints.contains(mint)
+    {
+        let decimals = get_token_onchain_info(client, config, mint)
+            .await
+            .map(|info| info.decimals)
+            .unwrap_or(6);
+        balances.insert(mint.to_string(), "0".to_string());
+        tokens.push(TokenBalanceEntry {
+            symbol: String::new(),
+            mint: mint.to_string(),
+            decimals,
+            raw_amount: "0".to_string(),
+        });
+    }
+
     Ok(WalletBalancesResponse {
         wallet: wallet.to_string(),
         sol_lamports: sol_res.value.to_string(),
         balances,
         tokens,
     })
+}
+
+/// Fetches parsed SPL / Token-2022 mint metadata (`decimals`, `supply`, `mintAuthority`, `freezeAuthority`).
+pub async fn get_token_onchain_info(
+    client: &reqwest::Client,
+    config: &Config,
+    mint: &str,
+) -> Result<TokenOnchainInfo, HeliusError> {
+    if mint == "So11111111111111111111111111111111111111112" {
+        return Ok(TokenOnchainInfo {
+            mint: mint.to_string(),
+            decimals: 9,
+            supply_raw: "0".to_string(),
+            supply_ui: 0.0,
+            mint_authority: None,
+            freeze_authority: None,
+            mint_authority_revoked: true,
+            freeze_authority_revoked: true,
+        });
+    }
+
+    let rpc_url = config
+        .resolve_solana_rpc_url()
+        .unwrap_or_else(|| FALLBACK_MAINNET_RPC.to_string());
+
+    let payload = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "getAccountInfo",
+        "params": [mint, { "encoding": "jsonParsed", "commitment": "confirmed" }],
+    });
+
+    let res: AccountInfoEnvelope = post_rpc(client, &rpc_url, &payload).await?;
+    let info = res
+        .value
+        .and_then(|v| v.data)
+        .and_then(|d| d.get("parsed").cloned())
+        .and_then(|p| p.get("info").cloned())
+        .ok_or_else(|| HeliusError::Decode("missing parsed mint account info".to_string()))?;
+
+    let decimals = info
+        .get("decimals")
+        .and_then(|v| v.as_u64())
+        .map(|d| d.min(18) as u8)
+        .unwrap_or(6);
+    let supply_raw = info
+        .get("supply")
+        .and_then(|v| v.as_str())
+        .unwrap_or("0")
+        .to_string();
+    let supply_u128 = supply_raw.parse::<u128>().unwrap_or(0);
+    let supply_ui = (supply_u128 as f64) / 10f64.powi(i32::from(decimals));
+
+    let mint_authority = info
+        .get("mintAuthority")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let freeze_authority = info
+        .get("freezeAuthority")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+
+    Ok(TokenOnchainInfo {
+        mint: mint.to_string(),
+        decimals,
+        supply_raw,
+        supply_ui,
+        mint_authority_revoked: mint_authority.is_none(),
+        freeze_authority_revoked: freeze_authority.is_none(),
+        mint_authority,
+        freeze_authority,
+    })
+}
+
+/// Concurrently fetches on-chain mint/freeze authority and top-20 largest holders, tolerating rate-limited holder calls.
+pub async fn get_token_audit(
+    client: &reqwest::Client,
+    config: &Config,
+    mint: &str,
+) -> Result<TokenAuditResponse, HeliusError> {
+    let rpc_url = config
+        .resolve_solana_rpc_url()
+        .unwrap_or_else(|| FALLBACK_MAINNET_RPC.to_string());
+
+    let largest_payload = json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "getTokenLargestAccounts",
+        "params": [mint, { "commitment": "confirmed" }],
+    });
+
+    let (info_res, largest_res) = tokio::join!(
+        get_token_onchain_info(client, config, mint),
+        post_rpc::<LargestAccountsEnvelope>(client, &rpc_url, &largest_payload)
+    );
+
+    let info = info_res?;
+    let mut holders = Vec::new();
+
+    if let Ok(largest) = largest_res {
+        for entry in largest.value.into_iter().take(20) {
+            let dec = entry.decimals.unwrap_or(info.decimals);
+            let ui_amount = entry.ui_amount.unwrap_or_else(|| {
+                let raw = entry
+                    .amount
+                    .as_deref()
+                    .and_then(|s| s.parse::<u128>().ok())
+                    .unwrap_or(0);
+                (raw as f64) / 10f64.powi(i32::from(dec))
+            });
+            let pct_of_supply = if info.supply_ui > 0.0 {
+                ((ui_amount / info.supply_ui) * 100.0).min(100.0)
+            } else {
+                0.0
+            };
+            holders.push(HolderEntry {
+                address: entry.address,
+                ui_amount,
+                pct_of_supply,
+            });
+        }
+    }
+
+    let largest_holder_pct = holders.first().map(|h| h.pct_of_supply);
+    let top10_holders_pct = if holders.is_empty() {
+        None
+    } else {
+        Some(
+            holders
+                .iter()
+                .take(10)
+                .map(|h| h.pct_of_supply)
+                .sum::<f64>()
+                .min(100.0),
+        )
+    };
+
+    let holder_distribution_risk = match top10_holders_pct {
+        Some(pct) if pct >= 60.0 => "high".to_string(),
+        Some(pct) if pct >= 30.0 => "medium".to_string(),
+        Some(_) => "low".to_string(),
+        None => "unknown".to_string(),
+    };
+
+    let safety_status = if !info.mint_authority_revoked
+        || top10_holders_pct.is_some_and(|pct| pct >= 65.0)
+    {
+        "risk".to_string()
+    } else if !info.freeze_authority_revoked
+        || top10_holders_pct.is_some_and(|pct| pct >= 35.0)
+        || holders.is_empty()
+    {
+        "caution".to_string()
+    } else {
+        "safe".to_string()
+    };
+
+    Ok(TokenAuditResponse {
+        mint: info.mint,
+        decimals: info.decimals,
+        supply_ui: info.supply_ui,
+        mint_authority_revoked: info.mint_authority_revoked,
+        freeze_authority_revoked: info.freeze_authority_revoked,
+        top10_holders_pct,
+        largest_holder_pct,
+        holder_distribution_risk,
+        holders,
+        safety_status,
+    })
+}
+
+/// Reads current confirmed Solana slot via RPC `getSlot`.
+pub async fn get_current_slot(
+    client: &reqwest::Client,
+    config: &Config,
+) -> Result<u64, HeliusError> {
+    let rpc_url = config
+        .resolve_solana_rpc_url()
+        .unwrap_or_else(|| FALLBACK_MAINNET_RPC.to_string());
+
+    let payload = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "getSlot",
+        "params": [{ "commitment": "confirmed" }],
+    });
+
+    post_rpc::<u64>(client, &rpc_url, &payload).await
 }
 
 #[cfg(test)]
@@ -353,6 +667,29 @@ mod tests {
                         "result": { "value": 2500000000u64 }
                     }))
                 } else {
+                    let program_id = req["params"][1]["programId"].as_str().unwrap_or("");
+                    if program_id == SPL_TOKEN_2022_PROGRAM_ID {
+                        return Json(json!({
+                            "jsonrpc": "2.0",
+                            "id": 3,
+                            "result": {
+                                "value": [
+                                    {
+                                        "account": {
+                                            "data": {
+                                                "parsed": {
+                                                    "info": {
+                                                        "mint": "HeLp6NuQkmYB4pYWo2zYs22mESHXPQYzXbB8n4V98jwC",
+                                                        "tokenAmount": { "amount": "420000000", "decimals": 9 }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        }));
+                    }
                     Json(json!({
                         "jsonrpc": "2.0",
                         "id": 2,
@@ -364,7 +701,7 @@ mod tests {
                                             "parsed": {
                                                 "info": {
                                                     "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-                                                    "tokenAmount": { "amount": "1500000" }
+                                                    "tokenAmount": { "amount": "1500000", "decimals": 6 }
                                                 }
                                             }
                                         }
@@ -376,7 +713,7 @@ mod tests {
                                             "parsed": {
                                                 "info": {
                                                     "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-                                                    "tokenAmount": { "amount": "500000" }
+                                                    "tokenAmount": { "amount": "500000", "decimals": 6 }
                                                 }
                                             }
                                         }
@@ -440,6 +777,7 @@ mod tests {
             &client,
             &rpc_config(Some(rpc_url), None),
             "So11111111111111111111111111111111111111112",
+            None,
         )
         .await
         .unwrap();
@@ -453,7 +791,11 @@ mod tests {
             res.balances.get("JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN").map(String::as_str),
             Some("0")
         );
-        assert_eq!(res.tokens.len(), 12);
+        assert_eq!(
+            res.balances.get("HeLp6NuQkmYB4pYWo2zYs22mESHXPQYzXbB8n4V98jwC").map(String::as_str),
+            Some("420000000")
+        );
+        assert_eq!(res.tokens.len(), 13);
     }
 
     #[tokio::test]
