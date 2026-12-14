@@ -16,11 +16,13 @@ COPY . .
 ARG NEXT_PUBLIC_PRIVY_APP_ID
 ARG NEXT_PUBLIC_HELIUS_API_KEY
 ARG NEXT_PUBLIC_ENGINE_URL
+ARG NEXT_PUBLIC_ENGINE_API_URL
 
 # Set them as ENV so Next.js static compiler bakes them into the code correctly
 ENV NEXT_PUBLIC_PRIVY_APP_ID=$NEXT_PUBLIC_PRIVY_APP_ID
 ENV NEXT_PUBLIC_HELIUS_API_KEY=$NEXT_PUBLIC_HELIUS_API_KEY
 ENV NEXT_PUBLIC_ENGINE_URL=$NEXT_PUBLIC_ENGINE_URL
+ENV NEXT_PUBLIC_ENGINE_API_URL=$NEXT_PUBLIC_ENGINE_API_URL
 
 # Build the project
 RUN npm run build
@@ -32,6 +34,7 @@ WORKDIR /app
 
 # Set environment
 ENV NODE_ENV production
+ENV HOSTNAME="0.0.0.0"
 
 # Copy necessary files from the builder
 COPY --from=builder /app/package.json .

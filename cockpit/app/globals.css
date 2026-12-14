@@ -3864,3 +3864,150 @@ input:focus-visible {
     height: 300px;
   }
 }
+
+/* =========================================================
+   CHAPTER 4: THE ROUTE (SIDEWAYS HORIZONTAL SCROLL & SVG DRAW)
+   ========================================================= */
+
+.ly-route-runway {
+  position: relative;
+  background: var(--void);
+  color: var(--light-text);
+  border-bottom: 1px solid var(--border-nav);
+}
+
+.ly-route-stage {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  min-height: 520px;
+  overflow: hidden;
+  display: block;
+}
+
+.ly-route-track {
+  display: flex;
+  flex-wrap: nowrap;
+  width: max-content;
+  height: 100%;
+  align-items: center;
+  will-change: transform;
+}
+
+.ly-route-panel {
+  flex: 0 0 auto;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-inline: max(6vw, 24px);
+}
+
+.ly-route-kick {
+  font-size: 13px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--apple-blue-accent);
+}
+
+.ly-route-h2 {
+  font-size: clamp(44px, 7vw, 114px);
+  line-height: 0.92;
+  font-weight: 800;
+  font-variation-settings: "wdth" 120;
+  letter-spacing: -0.04em;
+  margin-top: 14px;
+  max-width: 10ch;
+  color: var(--light-text);
+}
+
+.ly-route-lede {
+  font-family: var(--font-serif), "Instrument Serif", Georgia, serif;
+  font-size: clamp(24px, 2.4vw, 38px);
+  line-height: 1.15;
+  max-width: 22ch;
+  margin-top: 4vh;
+  color: var(--void-secondary);
+}
+
+.ly-route-dia {
+  width: 150vw;
+  max-width: none;
+}
+
+.ly-route-svg {
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  overflow: visible;
+  font-variant-numeric: tabular-nums;
+}
+
+.ly-route-svg text {
+  font-family: var(--font-sans), "Archivo", sans-serif;
+}
+
+.ly-route-dia-v {
+  display: none;
+}
+
+.ly-route-spec {
+  padding-left: 4vw;
+  font-size: 12px;
+  color: var(--void-muted);
+}
+
+@media (max-width: 640px) {
+  .ly-route-svg.ly-route-dia-h {
+    display: none;
+  }
+  .ly-route-svg.ly-route-dia-v {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    margin: 2vh auto 0;
+  }
+  .ly-route-spec {
+    padding-left: 0;
+    margin-top: 16px;
+  }
+}
+
+@media (max-width: 900px), (max-height: 559px), (prefers-reduced-motion: reduce) {
+  .ly-route-runway {
+    height: auto !important;
+  }
+  .ly-route-stage {
+    position: relative !important;
+    top: auto !important;
+    height: auto !important;
+    min-height: 0;
+  }
+  .ly-route-track {
+    flex-direction: column;
+    width: auto;
+    height: auto;
+    transform: none !important;
+  }
+  .ly-route-panel {
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    padding-block: 48px;
+  }
+  .ly-route-dia {
+    width: auto;
+  }
+  .ly-route-svg {
+    max-height: none;
+  }
+  .ly-route-rp {
+    stroke-dasharray: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}

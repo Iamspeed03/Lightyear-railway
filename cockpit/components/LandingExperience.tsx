@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { HeroChartBackdrop } from "./HeroChartBackdrop";
+import { ChapterFourSection } from "./ChapterFourSection";
 import { SiteFooter, SiteNav, StarSvg } from "./SiteChrome";
 
 type BezelToken = {
@@ -746,7 +747,12 @@ export function LandingExperience() {
         </section>
 
         {/* =======================================================
-            4. COMPARISON MATRIX (#execution)
+            4. CHAPTER 4: SIDEWAYS SPLIT-ROUTE SCROLL JOURNEY (#route)
+           ======================================================= */}
+        <ChapterFourSection />
+
+        {/* =======================================================
+            5. COMPARISON MATRIX (#execution)
            ======================================================= */}
         <section id="execution" className="ly-sec-tight">
           <div className="ly-wrap">
